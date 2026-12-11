@@ -1,0 +1,46 @@
+services:
+  server:
+    build: ./server
+    init: true
+    ports:
+      - "3000:3000"
+    # The pg library looks for these names automatically.
+    environment:
+      PGHOST: database
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    # Wait until the database is ready.
+    depends_on:
+      database:
+        condition: service_healthy
+    develop:
+      watch:
+        # When our code changes, copy it into the container and restart the server.
+        - action: sync+restart
+          path: ./server/src
+          target: /app/src
+        # When our packages change, rebuild the image.
+        - action: rebuild
+          path: ./server/package.json
+
+  database:
+    image: postgres:18
+    # Compose fills in these values from the .env file.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+    volumes:
+      # Keeps our data even if the container is deleted.
+      - database-data:/var/lib/postgresql
+      # Postgres runs this file the first time it starts with an empty volume.
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+volumes:
+  database-data:

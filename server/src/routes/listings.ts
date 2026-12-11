@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { db } from '../db.ts';
 
 const router = Router();
 
@@ -11,22 +12,21 @@ interface Listing {
   zip: string;
 }
 
-// Temporary sample data. PostgreSQL replaces this in step 2.
-const listings: Listing[] = [
-  { id: 1, title: 'Oddly shaped carrots', category: 'vegetable', pounds: 120, zip: '55101' },
-  { id: 2, title: 'Surplus apples', category: 'fruit', pounds: 300, zip: '55902' },
-  { id: 3, title: 'Extra milk', category: 'dairy', pounds: 80, zip: '54016' },
-];
-
 // GET /api/listings - return every listing
-router.get('/', (req, res) => {
-  res.json(listings);
+router.get('/', async (req, res) => {
+  const result = await db.query<Listing>(
+    'SELECT id, title, category, pounds, zip FROM listings ORDER BY id'
+  );
+  res.json(result.rows);
 });
 
 // GET /api/listings/:id - return one listing
-router.get('/:id', (req, res) => {
-  console.log(req.method, req.url);
-  const listing = listings.find((listing) => listing.id === Number(req.params.id));
+router.get('/:id', async (req, res) => {
+  const result = await db.query<Listing>(
+    'SELECT id, title, category, pounds, zip FROM listings WHERE id = $1', [Number(req.params.id)]
+  );
+
+  const listing = result.rows[0];
 
   if (!listing) {
     res.status(404).json({ error: 'Listing not found' });
