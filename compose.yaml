@@ -1,4 +1,20 @@
 services:
+  client:
+    build: ./client
+    init: true
+    ports:
+      - "5173:5173"
+    depends_on:
+      - server
+    develop:
+      watch:
+        # Copy changed files in. Vite updates the page by itself.
+        - action: sync
+          path: ./client/src
+          target: /app/src
+        - action: rebuild
+          path: ./client/package.json
+
   server:
     build: ./server
     init: true
