@@ -1,0 +1,105 @@
+/* Colors for light mode (the default). */
+:root {
+  --color-background: #f6f1e7;
+  --color-surface: #fffaf0;
+  --color-text: #2f2a24;
+  --color-muted: #6b5f52;
+  --color-border: #ddd2bf;
+  --color-primary: #8a2846;      /* beet */
+  --color-on-primary: #ffffff;   /* text placed on top of the primary color */
+  --color-accent: #5f6f3a;       /* leafy green */
+
+  --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-heading: Georgia, 'Times New Roman', serif;
+  --radius: 8px;
+
+  color-scheme: light;
+}
+
+/* Colors for dark mode. Only the values change, never the names. */
+:root[data-theme='dark'] {
+  --color-background: #221c17;   /* slightly lighter/warmer */
+  --color-surface: #2e2822;      /* slightly lifted */
+  --color-text: #f1e9dc;
+  --color-muted: #baad9d;
+  --color-border: #4a3f34;
+  --color-primary: #cf8f98;      /* soft rose */
+  --color-on-primary: #221c17;
+  --color-accent: #aebf83;       /* gently lifted sage */
+
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --color-background: #f9f1e4;   /* warm off-white, echoes dark bg hue */
+  --color-surface: #f0e5d3;      /* slightly deeper than bg for cards */
+  --color-text: #2a241f;         /* same dark brown as dark-mode surface */
+  --color-muted: #6b5f53;        /* warm gray-brown */
+  --color-border: #ddcdb6;       /* soft warm border */
+  --color-primary: #c26b7d;      /* rose, darkened for light-mode contrast */
+  --color-on-primary: #f7f2ea;   /* light text on rose */
+  --color-accent: #7d8f52;       /* sage, darkened to hold up on light bg */
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  line-height: 1.2;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+input {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* Centers content and keeps lines from getting too long. */
+.container {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.6rem 1.2rem;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.card {
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
