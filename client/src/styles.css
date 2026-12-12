@@ -8,6 +8,7 @@
   --color-primary: #8a2846;      /* beet */
   --color-on-primary: #ffffff;   /* text placed on top of the primary color */
   --color-accent: #5f6f3a;       /* leafy green */
+  --color-error: #a8321e;
 
   --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-heading: Georgia, 'Times New Roman', serif;
@@ -26,6 +27,7 @@
   --color-primary: #cf8f98;      /* soft rose */
   --color-on-primary: #221c17;
   --color-accent: #aebf83;       /* gently lifted sage */
+  --color-error: #f08a70;
 
   color-scheme: dark;
 }
@@ -36,7 +38,7 @@
   --color-text: #2a241f;         /* same dark brown as dark-mode surface */
   --color-muted: #6b5f53;        /* warm gray-brown */
   --color-border: #ddcdb6;       /* soft warm border */
-  --color-primary: #c26b7d;      /* rose, darkened for light-mode contrast */
+  --color-primary: #9e4a5c;      /* rose, darkened for light-mode contrast */
   --color-on-primary: #f7f2ea;   /* light text on rose */
   --color-accent: #7d8f52;       /* sage, darkened to hold up on light bg */
 
@@ -102,4 +104,44 @@ input {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
+}
+
+/* Forms */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 420px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: bold;
+}
+
+.form fieldset {
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+/* Radio buttons sit beside their text instead of above it. */
+.form label.choice {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: normal;
+}
+
+.field-error,
+.form-error {
+  margin: 0;
+  color: var(--color-error);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

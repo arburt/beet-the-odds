@@ -1,5 +1,14 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router';
 import ThemeToggle from './components/ThemeToggle.vue';
+import { currentUser, logout } from './auth';
+
+const router = useRouter();
+
+async function handleLogout() {
+  await logout();
+  router.push('/');
+}
 </script>
 
 <template>
@@ -11,6 +20,15 @@ import ThemeToggle from './components/ThemeToggle.vue';
         <RouterLink to="/">Home</RouterLink>
         <RouterLink to="/listings">Listings</RouterLink>
       </nav>
+
+      <div v-if="currentUser" class="account">
+        <span>Hi, {{ currentUser.username }}</span>
+        <button class="link-button" type="button" @click="handleLogout">Log out</button>
+      </div>
+      <div v-else class="account">
+        <RouterLink to="/login">Log in</RouterLink>
+        <RouterLink to="/register" class="button">Sign up</RouterLink>
+      </div>
 
       <ThemeToggle />
     </div>
@@ -63,6 +81,21 @@ import ThemeToggle from './components/ThemeToggle.vue';
 .nav a.router-link-exact-active {
   color: var(--color-primary);
   font-weight: bold;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .page {
