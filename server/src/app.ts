@@ -1,6 +1,7 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import authRouter from './routes/auth.ts';
+import googleRouter from './routes/google.ts';
 import listingsRouter from './routes/listings.ts';
 
 // The app lives in its own file so tests can use it without starting the server.
@@ -17,5 +18,6 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
+app.use('/api/auth/google', googleRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/listings', listingsRouter);

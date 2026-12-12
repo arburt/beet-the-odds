@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { currentUser } from '../auth';
 
 const router = useRouter();
+const route = useRoute();
 
 const username = ref('');
 const password = ref('');
 const errorMessage = ref('');
 const isSubmitting = ref(false);
+
+// The server sends people here if Google sign-in fails or is cancelled.
+if (route.query.error === 'google') {
+  errorMessage.value = 'Google sign-in did not work. Please try again.';
+}
 
 async function handleSubmit() {
   errorMessage.value = '';
@@ -60,6 +66,9 @@ async function handleSubmit() {
     <button class="button" type="submit" :disabled="isSubmitting">
       {{ isSubmitting ? 'Logging in...' : 'Log in' }}
     </button>
+
+    <p class="divider">or</p>
+    <a href="/api/auth/google" class="button button-secondary">Continue with Google</a>
 
     <p>New here? <RouterLink to="/register">Create an account</RouterLink></p>
   </form>

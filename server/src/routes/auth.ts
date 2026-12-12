@@ -63,12 +63,14 @@ router.post('/login', async (req, res) => {
   }
   const { username, password } = result.data;
 
-  const existing = await db.query<PublicUser & { password_hash: string }>(
+  const existing = await db.query<PublicUser & { password_hash: string | null }>(
     'SELECT id, username, account_type AS "accountType", password_hash FROM users WHERE username = $1',
     [username]
   );
   const user = existing.rows[0];
-  const passwordMatches = user && (await bcrypt.compare(password, user.password_hash));
+  // Google-only accounts have no password, so they can't log in this way.
+  const passwordMatches =
+    user && user.password_hash && (await bcrypt.compare(password, user.password_hash));
 
   if (!user || !passwordMatches) {
     res.status(401).json({

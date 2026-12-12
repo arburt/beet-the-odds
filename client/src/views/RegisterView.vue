@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { currentUser } from '../auth';
 
 const router = useRouter();
+const route = useRoute();
 
 const username = ref('');
 const password = ref('');
@@ -13,6 +14,14 @@ const errorMessage = ref('');
 // Errors for individual fields, sent by the server, e.g. { password: ['Too short'] }.
 const fieldErrors = ref<Partial<Record<'username' | 'password' | 'accountType', string[]>>>({});
 const isSubmitting = ref(false);
+
+// Google needs to know the account type too, in case this is a new account.
+const googleUrl = computed(() => `/api/auth/google?accountType=${accountType.value}`);
+
+// The server sends people here if they try Google sign-in without an account.
+if (route.query.error === 'google-new-account') {
+  errorMessage.value = 'No account is linked to that Google account yet. Choose an account type, then continue with Google.';
+}
 
 async function handleSubmit() {
   errorMessage.value = '';
@@ -82,6 +91,10 @@ async function handleSubmit() {
     <button class="button" type="submit" :disabled="isSubmitting">
       {{ isSubmitting ? 'Creating account...' : 'Create account' }}
     </button>
+
+    <p class="divider">or</p>
+    <!-- A normal link, not fetch: the whole page needs to go to Google. -->
+    <a :href="googleUrl" class="button button-secondary">Continue with Google</a>
 
     <p>Already have an account? <RouterLink to="/login">Log in</RouterLink></p>
   </form>

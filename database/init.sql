@@ -1,9 +1,18 @@
 CREATE TABLE users (
   id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   username      TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
+  password_hash TEXT,            -- empty for Google-only accounts
   account_type  TEXT NOT NULL CHECK (account_type IN ('donor', 'recipient')),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Links an outside login (like Google) to one of our users.
+-- Adding Facebook or X later only means new rows here.
+CREATE TABLE oauth_accounts (
+  provider         TEXT NOT NULL,
+  provider_user_id TEXT NOT NULL,
+  user_id          INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  PRIMARY KEY (provider, provider_user_id)
 );
 
 CREATE TABLE listings (

@@ -1,16 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { requireEnv } from './env.ts';
 
-// Stop the server at startup if the secret is missing, instead of failing later.
-function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error('JWT_SECRET is missing. Add it to your .env file.');
-  }
-  return secret;
-}
-
-const JWT_SECRET = getJwtSecret();
+const JWT_SECRET = requireEnv('JWT_SECRET');
 
 const ONE_WEEK_IN_MS = 7 * 24 * 60 * 60 * 1000;
 

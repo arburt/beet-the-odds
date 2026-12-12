@@ -27,6 +27,10 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
       JWT_SECRET: ${JWT_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      # Must exactly match a redirect URI in the Google console.
+      GOOGLE_REDIRECT_URI: http://localhost:5173/api/auth/google/callback
     # Wait until the database is ready.
     depends_on:
       database:
