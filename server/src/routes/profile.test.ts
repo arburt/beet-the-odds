@@ -4,6 +4,7 @@ import { app } from '../app.ts';
 import { db } from '../db.ts';
 
 const username = `test_profile_${Date.now()}`;
+const newUsername = `test_renamed_${Date.now()}`;
 const password = 'correct-horse';
 const agent = request.agent(app);
 
@@ -25,7 +26,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.query('DELETE FROM users WHERE username = $1', [username]);
+  await db.query('DELETE FROM users WHERE username = ANY($1)', [[username, newUsername]]);
   await db.end();
 });
 
@@ -91,5 +92,34 @@ describe('changing the password', () => {
       .post('/api/auth/login')
       .send({ username, password: 'fresh-new-password' });
     expect(newLogin.status).toBe(200);
+  });
+});
+
+describe('changing the username', () => {
+  test('rejects a name with bad characters', async () => {
+    const response = await agent.put('/api/profile/username').send({ username: 'no spaces!' });
+    expect(response.status).toBe(400);
+    expect(response.body.fields).toHaveProperty('username');
+  });
+
+  test("rejects a name that's taken", async () => {
+    // demo_sunnyhollow comes from database/seed.sql
+    const response = await agent.put('/api/profile/username').send({ username: 'demo_sunnyhollow' });
+    expect(response.status).toBe(409);
+  });
+
+  test('works, and the new name logs in', async () => {
+    const response = await agent.put('/api/profile/username').send({ username: newUsername.toUpperCase() });
+    expect(response.status).toBe(200);
+    expect(response.body.username).toBe(newUsername); // saved in lowercase
+
+    // Still logged in: the login cookie holds the user's ID, not their name.
+    const me = await agent.get('/api/auth/me');
+    expect(me.body.username).toBe(newUsername);
+
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ username: newUsername, password: 'fresh-new-password' });
+    expect(login.status).toBe(200);
   });
 });

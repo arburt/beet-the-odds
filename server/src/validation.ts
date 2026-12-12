@@ -15,15 +15,18 @@ function optionalText(maxLength: number) {
     .transform((value) => (value === '' ? null : value));
 }
 
+// Used when creating an account and when changing a username.
+const username = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, 'Username must be at least 3 characters')
+  .max(30, 'Username must be at most 30 characters')
+  .regex(/^[a-z0-9_]+$/, 'Use only letters, numbers, and underscores');
+
 // Rules for creating an account. Zod checks the data and cleans it up.
 export const registerSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .min(3, 'Username must be at least 3 characters')
-    .max(30, 'Username must be at most 30 characters')
-    .regex(/^[a-z0-9_]+$/, 'Use only letters, numbers, and underscores'),
+  username,
   password: newPassword,
   accountType: z.enum(['donor', 'recipient']),
 });
@@ -64,6 +67,9 @@ export const profileSchema = z.object({
     .union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Enter a full link starting with http:// or https://' })])
     .transform((value) => (value === '' ? null : value)),
 });
+
+// Rules for changing a username.
+export const changeUsernameSchema = z.object({ username });
 
 // Rules for changing a password. Google-only accounts have no current password.
 export const changePasswordSchema = z.object({

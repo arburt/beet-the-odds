@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { db } from '../db.ts';
 import { requireAuth } from '../auth.ts';
-import { changePasswordSchema, profileSchema } from '../validation.ts';
+import { changePasswordSchema, changeUsernameSchema, profileSchema } from '../validation.ts';
 
 const router = Router();
 
@@ -60,6 +60,32 @@ router.put('/', async (req, res) => {
     ]
   );
   res.json(updated.rows[0]);
+});
+
+// PUT /api/profile/username - change the username
+router.put('/username', async (req, res) => {
+  const result = changeUsernameSchema.safeParse(req.body);
+  if (!result.success) {
+    res.status(400).json({ error: 'Invalid input', fields: z.flattenError(result.error).fieldErrors });
+    return;
+  }
+
+  try {
+    const updated = await db.query<{ username: string }>(
+      'UPDATE users SET username = $1 WHERE id = $2 RETURNING username',
+      [result.data.username, res.locals.userId]
+    );
+    res.json(updated.rows[0]);
+  } catch (error) {
+    // The username column is UNIQUE, so the database refuses a name someone else has.
+    // 23505 is PostgreSQL's code for "unique rule broken". Any other error is a real
+    // problem, so we throw it again and Express sends a 500.
+    if ((error as { code?: string }).code === '23505') {
+      res.status(409).json({ error: 'That username is taken', fields: { username: ['That username is taken'] } });
+      return;
+    }
+    throw error;
+  }
 });
 
 // PUT /api/profile/password - change (or, for Google-only accounts, set) the password

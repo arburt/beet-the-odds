@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import { currentUser } from '../auth';
 
 // The fields on the profile form. The names match what the server sends and expects.
 interface ProfileForm {
@@ -87,6 +88,39 @@ async function saveProfile() {
     errorMessage.value = 'Could not reach the server. Please try again.';
   } finally {
     isSaving.value = false;
+  }
+}
+
+// Username form. Starts with the current name filled in.
+const newUsername = ref(currentUser.value?.username ?? '');
+const usernameError = ref('');
+const usernameMessage = ref('');
+
+async function changeUsername() {
+  usernameError.value = '';
+  usernameMessage.value = '';
+
+  try {
+    const response = await fetch('/api/profile/username', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: newUsername.value }),
+    });
+    const data = await response.json();
+
+    if (!response.ok) {
+      usernameError.value = data.fields?.username?.[0] ?? data.error;
+      return;
+    }
+
+    // Saved. Update the header and the box with the name the server stored (it may be lowercased).
+    if (currentUser.value) {
+      currentUser.value.username = data.username;
+    }
+    newUsername.value = data.username;
+    usernameMessage.value = 'Username changed.';
+  } catch {
+    usernameError.value = 'Could not reach the server. Please try again.';
   }
 }
 
@@ -210,6 +244,20 @@ onMounted(loadProfile);
       </button>
     </form>
 
+    <form class="card form username-form" @submit.prevent="changeUsername">
+      <h2>Username</h2>
+      <label>
+        Username
+        <input v-model="newUsername" autocomplete="username" required minlength="3" maxlength="30" />
+      </label>
+      <p class="hint">Letters, numbers, and underscores. You'll log in with this name.</p>
+
+      <p v-if="usernameError" class="form-error">{{ usernameError }}</p>
+      <p v-if="usernameMessage" class="form-success">{{ usernameMessage }}</p>
+
+      <button class="button" type="submit">Change username</button>
+    </form>
+
     <form class="card form" @submit.prevent="changePassword">
       <h2>{{ hasPassword ? 'Change password' : 'Set a password' }}</h2>
       <p v-if="!hasPassword" class="hint">
@@ -249,6 +297,10 @@ onMounted(loadProfile);
 .form h2 {
   margin: 0;
   font-size: 1.3rem;
+}
+
+.username-form {
+  margin-bottom: 1.5rem;
 }
 
 .hint {
