@@ -35,6 +35,19 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Enter your password'),
 });
 
+// Address rules, shared by profiles and listings.
+// The ... below copies these four fields into each schema.
+const addressFields = {
+  address: z.string().trim().min(1, 'Enter a street address').max(200),
+  city: z.string().trim().min(1, 'Enter a city').max(100),
+  state: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, 'Use the two-letter state code, like MN'),
+  zip: z.string().trim().regex(/^[0-9]{5}$/, 'Enter a 5-digit ZIP code'),
+};
+
 // Rules for the profile form.
 export const profileSchema = z.object({
   entityName: z.string().trim().min(1, 'Enter your organization or farm name').max(100),
@@ -44,14 +57,7 @@ export const profileSchema = z.object({
     .string()
     .trim()
     .regex(/^[0-9 ()+.-]{7,20}$/, 'Enter a valid phone number'),
-  address: z.string().trim().min(1, 'Enter a street address').max(200),
-  city: z.string().trim().min(1, 'Enter a city').max(100),
-  state: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{2}$/, 'Use the two-letter state code, like MN'),
-  zip: z.string().trim().regex(/^[0-9]{5}$/, 'Enter a 5-digit ZIP code'),
+  ...addressFields,
   bio: optionalText(1000),
   // Only http and https links, so nobody can save a link that runs code (javascript:...).
   website: z
@@ -65,7 +71,40 @@ export const changePasswordSchema = z.object({
   newPassword,
 });
 
+// The number in URLs like /api/listings/42. Turns the text "42" into the number 42,
+// and rejects things like "abc" before they reach the database.
+export const idParamSchema = z.coerce.number().int().positive();
+
+// A date from <input type="date">, which always looks like 2026-12-31.
+const dateText = z.iso.date('Enter a date');
+
+export const CATEGORIES = ['produce', 'dairy', 'meat', 'bakery', 'pantry', 'prepared', 'other'] as const;
+export const CONDITIONS = ['fresh', 'imperfect', 'near_date'] as const;
+
+// Rules for creating or editing a listing.
+export const listingSchema = z
+  .object({
+    title: z.string().trim().min(3, 'Title must be at least 3 characters').max(100),
+    description: optionalText(2000),
+    category: z.enum(CATEGORIES, 'Choose a category'),
+    condition: z.enum(CONDITIONS, 'Choose a condition'),
+    pounds: z.number('Enter a weight').int('Use whole pounds').positive('Must be more than 0').max(100000),
+    pickupFrom: dateText,
+    pickupUntil: dateText,
+    // Optional: an empty box means "no best-before date".
+    bestBefore: z.union([z.literal(''), dateText]).transform((value) => (value === '' ? null : value)),
+    needsCold: z.boolean(),
+    ...addressFields,
+  })
+  // A check that compares two fields. "path" says which field shows the error.
+  // Dates in YYYY-MM-DD form sort correctly as plain text, so >= works.
+  .refine((listing) => listing.pickupUntil >= listing.pickupFrom, {
+    message: 'Must be on or after the first pickup day',
+    path: ['pickupUntil'],
+  });
+
 // TypeScript types created from the schemas, so the two can never disagree.
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ProfileInput = z.infer<typeof profileSchema>;
+export type ListingInput = z.infer<typeof listingSchema>;

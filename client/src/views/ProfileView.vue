@@ -251,21 +251,6 @@ onMounted(loadProfile);
   font-size: 1.3rem;
 }
 
-/* Puts related fields side by side, and stacks them on narrow screens. */
-.form-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.form-row label {
-  flex: 1 1 180px;
-}
-
-.form-row label.short {
-  flex: 0 1 100px;
-}
-
 .hint {
   margin: 0;
   color: var(--color-muted);

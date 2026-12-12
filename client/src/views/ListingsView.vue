@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-
-interface Listing {
-  id: number;
-  title: string;
-  category: string;
-  pounds: number;
-  zip: string;
-}
+import { CATEGORY_LABELS, formatDate, type Listing } from '../listings';
 
 const listings = ref<Listing[]>([]);
 const isLoading = ref(true);
@@ -56,11 +49,20 @@ onMounted(loadListings);
     <p class="summary">{{ totalPounds }} pounds of food available</p>
     <input v-model="searchText" placeholder="Search listings" />
 
+    <p v-if="listings.length === 0">No food has been posted yet.</p>
+
     <ul class="listing-grid">
       <li v-for="listing in filteredListings" :key="listing.id" class="card">
-        <h2>{{ listing.title }}</h2>
-        <p class="category">{{ listing.category }}</p>
-        <p>{{ listing.pounds }} lbs · ZIP {{ listing.zip }}</p>
+        <h2>
+          <!-- :to with backticks builds the link from the listing's ID, like /listings/7 -->
+          <RouterLink :to="`/listings/${listing.id}`">{{ listing.title }}</RouterLink>
+        </h2>
+        <p class="category">{{ CATEGORY_LABELS[listing.category] }}</p>
+        <p>{{ listing.pounds }} lbs · {{ listing.city }}, {{ listing.state }}</p>
+        <p class="pickup">
+          Pick up {{ formatDate(listing.pickupFrom) }} – {{ formatDate(listing.pickupUntil) }}
+        </p>
+        <p v-if="listing.donorName" class="donor">From {{ listing.donorName }}</p>
       </li>
     </ul>
   </template>
@@ -85,10 +87,18 @@ onMounted(loadListings);
   font-size: 1.2rem;
 }
 
+.listing-grid p {
+  margin: 0.25rem 0;
+}
+
 .category {
-  margin: 0;
   color: var(--color-accent);
   font-weight: bold;
-  text-transform: capitalize;
+}
+
+.pickup,
+.donor {
+  color: var(--color-muted);
+  font-size: 0.9rem;
 }
 </style>

@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { db } from './db.ts';
 import { requireEnv } from './env.ts';
 
 const JWT_SECRET = requireEnv('JWT_SECRET');
@@ -40,4 +41,20 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     // The token was changed, made with a different secret, or has expired.
     res.status(401).json({ error: 'You need to log in' });
   }
+}
+
+// Middleware: only lets donors through. Use it after requireAuth, which sets the user ID.
+// The account type is read from the database, not the request, so nobody can fake it.
+export async function requireDonor(req: Request, res: Response, next: NextFunction) {
+  const result = await db.query<{ account_type: string }>(
+    'SELECT account_type FROM users WHERE id = $1',
+    [res.locals.userId]
+  );
+
+  if (result.rows[0]?.account_type !== 'donor') {
+    // 403 means "we know who you are, but you're not allowed to do this".
+    res.status(403).json({ error: 'Only donors can post listings' });
+    return;
+  }
+  next();
 }

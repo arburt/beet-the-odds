@@ -27,17 +27,27 @@ CREATE TABLE oauth_accounts (
   PRIMARY KEY (provider, provider_user_id)
 );
 
+-- Food posted by donors. Recipients claim it later (step 9).
 CREATE TABLE listings (
-  id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  title      TEXT NOT NULL,
-  category   TEXT NOT NULL,
-  pounds     INTEGER NOT NULL CHECK (pounds > 0),
-  zip        TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  -- Deleting a user also deletes their listings.
+  user_id       INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  title         TEXT NOT NULL,
+  description   TEXT,
+  category      TEXT NOT NULL
+                CHECK (category IN ('produce', 'dairy', 'meat', 'bakery', 'pantry', 'prepared', 'other')),
+  condition     TEXT NOT NULL CHECK (condition IN ('fresh', 'imperfect', 'near_date')),
+  pounds        INTEGER NOT NULL CHECK (pounds > 0),
+  -- DATE has no time or time zone, so "pick up by Friday" means Friday everywhere.
+  pickup_from   DATE NOT NULL,
+  pickup_until  DATE NOT NULL CHECK (pickup_until >= pickup_from),
+  best_before   DATE,
+  needs_cold    BOOLEAN NOT NULL DEFAULT false,
+  address       TEXT NOT NULL,
+  city          TEXT NOT NULL,
+  state         TEXT NOT NULL,
+  zip           TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'available'
+                CHECK (status IN ('available', 'claimed', 'picked_up')),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
--- Sample data
-INSERT INTO listings (title, category, pounds, zip) VALUES
-  ('Oddly shaped carrots', 'vegetable', 120, '55101'),
-  ('Surplus apples', 'fruit', 300, '55902'),
-  ('Extra milk', 'dairy', 80, '54016');

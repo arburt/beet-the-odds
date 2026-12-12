@@ -5,6 +5,9 @@ import LoginView from './views/LoginView.vue';
 import RegisterView from './views/RegisterView.vue';
 import NotFoundView from './views/NotFoundView.vue';
 import ProfileView from './views/ProfileView.vue';
+import ListingDetailView from './views/ListingDetailView.vue';
+import ListingFormView from './views/ListingFormView.vue';
+import MyListingsView from './views/MyListingsView.vue';
 import { currentUser } from './auth';
 
 export const router = createRouter({
@@ -14,6 +17,12 @@ export const router = createRouter({
   routes: [
     { path: '/', component: HomeView },
     { path: '/listings', component: ListingsView },
+    // Donor-only pages. /listings/new is a more exact match than /listings/:id,
+    // so Vue Router picks it for that URL instead of treating "new" as an ID.
+    { path: '/listings/new', component: ListingFormView, meta: { requiresDonor: true } },
+    { path: '/listings/:id/edit', component: ListingFormView, meta: { requiresDonor: true } },
+    { path: '/listings/:id', component: ListingDetailView },
+    { path: '/my-listings', component: MyListingsView, meta: { requiresDonor: true } },
     { path: '/login', component: LoginView },
     { path: '/register', component: RegisterView },
     // meta holds extra information about a route. We use it to mark login-only pages.
@@ -24,7 +33,11 @@ export const router = createRouter({
 
 // Runs before every page change. Returning a path sends the visitor there instead.
 router.beforeEach((to) => {
-  if (to.meta.requiresLogin && !currentUser.value) {
+  // requiresDonor pages also need a login.
+  if ((to.meta.requiresLogin || to.meta.requiresDonor) && !currentUser.value) {
     return '/login';
+  }
+  if (to.meta.requiresDonor && currentUser.value?.accountType !== 'donor') {
+    return '/listings';
   }
 });

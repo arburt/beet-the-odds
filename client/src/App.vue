@@ -19,10 +19,15 @@ async function handleLogout() {
       <nav class="nav">
         <RouterLink to="/">Home</RouterLink>
         <RouterLink to="/listings">Listings</RouterLink>
+        <!-- Only donors post food, so only they see these links. -->
+        <template v-if="currentUser?.accountType === 'donor'">
+          <RouterLink to="/my-listings">My listings</RouterLink>
+          <RouterLink to="/listings/new">Post food</RouterLink>
+        </template>
       </nav>
 
       <div v-if="currentUser" class="account">
-        <RouterLink to="/profile">Hi, {{ currentUser.username }}</RouterLink>
+        <span>Hello, <RouterLink to="/profile">{{ currentUser.username }}</RouterLink></span>
         <button class="link-button" type="button" @click="handleLogout">Log out</button>
       </div>
       <div v-else class="account">
