@@ -5,8 +5,9 @@ FROM node:26-slim
 WORKDIR /app
 
 # Copy only the package files, then install the exact versions they list.
+# (For now this includes development tools like Vitest so we can run tests.)
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci
 
 # Copy the rest of our code.
 COPY --chown=node:node . .

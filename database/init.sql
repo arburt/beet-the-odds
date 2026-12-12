@@ -1,3 +1,11 @@
+CREATE TABLE users (
+  id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  username      TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  account_type  TEXT NOT NULL CHECK (account_type IN ('donor', 'recipient')),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE listings (
   id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   title      TEXT NOT NULL,

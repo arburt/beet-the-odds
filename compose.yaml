@@ -26,6 +26,7 @@ services:
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET}
     # Wait until the database is ready.
     depends_on:
       database:
