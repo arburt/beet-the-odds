@@ -48,7 +48,7 @@ async function handleSubmit() {
 
     // The server has logged us in, so remember who we are and move on.
     currentUser.value = data;
-    router.push('/listings');
+    router.push('/profile?welcome=1');
   } catch {
     errorMessage.value = 'Could not reach the server. Please try again.';
   } finally {

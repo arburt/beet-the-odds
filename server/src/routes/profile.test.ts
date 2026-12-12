@@ -1,0 +1,95 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import request from 'supertest';
+import { app } from '../app.ts';
+import { db } from '../db.ts';
+
+const username = `test_profile_${Date.now()}`;
+const password = 'correct-horse';
+const agent = request.agent(app);
+
+const validProfile = {
+  entityName: 'Green Acres Farm',
+  contactName: 'Sam Rivera',
+  email: 'Sam@GreenAcres.example',
+  phone: '(612) 555-0142',
+  address: '123 Orchard Rd',
+  city: 'Northfield',
+  state: 'mn',
+  zip: '55057',
+  bio: '',
+  website: 'https://greenacres.example',
+};
+
+beforeAll(async () => {
+  await agent.post('/api/auth/register').send({ username, password, accountType: 'donor' });
+});
+
+afterAll(async () => {
+  await db.query('DELETE FROM users WHERE username = $1', [username]);
+  await db.end();
+});
+
+describe('profile', () => {
+  test('needs a login', async () => {
+    const response = await request(app).get('/api/profile');
+    expect(response.status).toBe(401);
+  });
+
+  test('saves and cleans up valid details', async () => {
+    const response = await agent.put('/api/profile').send(validProfile);
+    expect(response.status).toBe(200);
+    expect(response.body.email).toBe('sam@greenacres.example');
+    expect(response.body.state).toBe('MN');
+    expect(response.body.bio).toBeNull();
+
+    const saved = await agent.get('/api/profile');
+    expect(saved.body.entityName).toBe('Green Acres Farm');
+  });
+
+  test('rejects a bad ZIP code', async () => {
+    const response = await agent.put('/api/profile').send({ ...validProfile, zip: '5505' });
+    expect(response.status).toBe(400);
+    expect(response.body.fields).toHaveProperty('zip');
+  });
+
+  test('rejects a website link that could run code', async () => {
+    const response = await agent
+      .put('/api/profile')
+      .send({ ...validProfile, website: 'javascript:alert(1)' });
+    expect(response.status).toBe(400);
+    expect(response.body.fields).toHaveProperty('website');
+  });
+});
+
+describe('changing the password', () => {
+  test('rejects the wrong current password', async () => {
+    const response = await agent
+      .put('/api/profile/password')
+      .send({ currentPassword: 'not-my-password', newPassword: 'fresh-new-password' });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe('Current password is incorrect');
+  });
+
+  test('rejects a new password that is too short', async () => {
+    const response = await agent
+      .put('/api/profile/password')
+      .send({ currentPassword: password, newPassword: 'short' });
+    expect(response.status).toBe(400);
+    expect(response.body.fields).toHaveProperty('newPassword');
+  });
+
+  test('works with the right current password', async () => {
+    const response = await agent
+      .put('/api/profile/password')
+      .send({ currentPassword: password, newPassword: 'fresh-new-password' });
+    expect(response.status).toBe(204);
+
+    const oldLogin = await request(app).post('/api/auth/login').send({ username, password });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ username, password: 'fresh-new-password' });
+    expect(newLogin.status).toBe(200);
+  });
+});

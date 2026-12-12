@@ -3,7 +3,19 @@ CREATE TABLE users (
   username      TEXT NOT NULL UNIQUE,
   password_hash TEXT,            -- empty for Google-only accounts
   account_type  TEXT NOT NULL CHECK (account_type IN ('donor', 'recipient')),
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  -- Profile details, filled in after signing up.
+  entity_name   TEXT,            -- farm, food bank, etc.
+  contact_name  TEXT,
+  email         TEXT,
+  phone         TEXT,
+  address       TEXT,
+  city          TEXT,
+  state         TEXT,
+  zip           TEXT,
+  bio           TEXT,
+  website       TEXT
 );
 
 -- Links an outside login (like Google) to one of our users.

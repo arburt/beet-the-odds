@@ -1,0 +1,273 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
+
+// The fields on the profile form. The names match what the server sends and expects.
+interface ProfileForm {
+  entityName: string;
+  contactName: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  bio: string;
+  website: string;
+}
+type FieldErrors = Partial<Record<keyof ProfileForm, string[]>>;
+
+const route = useRoute();
+const isNewAccount = route.query.welcome === '1';
+
+// One ref holding the whole form, instead of ten separate refs.
+const form = ref<ProfileForm>({
+  entityName: '',
+  contactName: '',
+  email: '',
+  phone: '',
+  address: '',
+  city: '',
+  state: '',
+  zip: '',
+  bio: '',
+  website: '',
+});
+const accountType = ref('');
+const hasPassword = ref(false);
+
+const isLoading = ref(true);
+const isSaving = ref(false);
+const errorMessage = ref('');
+const successMessage = ref('');
+const fieldErrors = ref<FieldErrors>({});
+
+async function loadProfile() {
+  try {
+    const response = await fetch('/api/profile');
+    if (!response.ok) {
+      throw new Error('Could not load profile');
+    }
+    const data = await response.json();
+
+    // The database sends null for empty fields, but inputs need strings.
+    for (const key of Object.keys(form.value) as (keyof ProfileForm)[]) {
+      form.value[key] = data[key] ?? '';
+    }
+    accountType.value = data.accountType;
+    hasPassword.value = data.hasPassword;
+  } catch {
+    errorMessage.value = 'Could not load your profile.';
+  } finally {
+    isLoading.value = false;
+  }
+}
+
+async function saveProfile() {
+  errorMessage.value = '';
+  successMessage.value = '';
+  fieldErrors.value = {};
+  isSaving.value = true;
+
+  try {
+    const response = await fetch('/api/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(form.value),
+    });
+    const data = await response.json();
+
+    if (!response.ok) {
+      errorMessage.value = data.error;
+      fieldErrors.value = data.fields ?? {};
+      return;
+    }
+    successMessage.value = 'Profile saved.';
+  } catch {
+    errorMessage.value = 'Could not reach the server. Please try again.';
+  } finally {
+    isSaving.value = false;
+  }
+}
+
+// Password form
+const currentPassword = ref('');
+const newPassword = ref('');
+const passwordError = ref('');
+const passwordMessage = ref('');
+
+async function changePassword() {
+  passwordError.value = '';
+  passwordMessage.value = '';
+
+  try {
+    const response = await fetch('/api/profile/password', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        currentPassword: currentPassword.value,
+        newPassword: newPassword.value,
+      }),
+    });
+
+    if (!response.ok) {
+      const data = await response.json();
+      passwordError.value = data.fields?.newPassword?.[0] ?? data.error;
+      return;
+    }
+
+    passwordMessage.value = hasPassword.value ? 'Password changed.' : 'Password set.';
+    hasPassword.value = true;
+    currentPassword.value = '';
+    newPassword.value = '';
+  } catch {
+    passwordError.value = 'Could not reach the server. Please try again.';
+  }
+}
+
+onMounted(loadProfile);
+</script>
+
+<template>
+  <h1>Your profile</h1>
+
+  <p v-if="isNewAccount" class="welcome">
+    Welcome! Fill in your details so others know who you are and how to reach you.
+  </p>
+
+  <p v-if="isLoading">Loading...</p>
+
+  <template v-else>
+    <form class="card form profile-form" @submit.prevent="saveProfile">
+      <h2>{{ accountType === 'donor' ? 'Farm or business details' : 'Organization details' }}</h2>
+
+      <label>
+        {{ accountType === 'donor' ? 'Farm or business name' : 'Organization name' }}
+        <input v-model="form.entityName" required maxlength="100" />
+      </label>
+      <p v-if="fieldErrors.entityName" class="field-error">{{ fieldErrors.entityName[0] }}</p>
+
+      <label>
+        Contact name
+        <input v-model="form.contactName" autocomplete="name" required maxlength="100" />
+      </label>
+      <p v-if="fieldErrors.contactName" class="field-error">{{ fieldErrors.contactName[0] }}</p>
+
+      <div class="form-row">
+        <label>
+          Email
+          <input v-model="form.email" type="email" autocomplete="email" required />
+        </label>
+        <label>
+          Phone
+          <input v-model="form.phone" type="tel" autocomplete="tel" required />
+        </label>
+      </div>
+      <p v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email[0] }}</p>
+      <p v-if="fieldErrors.phone" class="field-error">{{ fieldErrors.phone[0] }}</p>
+
+      <label>
+        Street address
+        <input v-model="form.address" autocomplete="street-address" required maxlength="200" />
+      </label>
+      <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
+
+      <div class="form-row">
+        <label>
+          City
+          <input v-model="form.city" autocomplete="address-level2" required maxlength="100" />
+        </label>
+        <label class="short">
+          State
+          <input v-model="form.state" autocomplete="address-level1" required maxlength="2" placeholder="MN" />
+        </label>
+        <label class="short">
+          ZIP
+          <input v-model="form.zip" autocomplete="postal-code" inputmode="numeric" required maxlength="5" />
+        </label>
+      </div>
+      <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
+      <p v-if="fieldErrors.state" class="field-error">{{ fieldErrors.state[0] }}</p>
+      <p v-if="fieldErrors.zip" class="field-error">{{ fieldErrors.zip[0] }}</p>
+
+      <label>
+        Website (optional)
+        <input v-model="form.website" type="url" placeholder="https://" />
+      </label>
+      <p v-if="fieldErrors.website" class="field-error">{{ fieldErrors.website[0] }}</p>
+
+      <label>
+        About (optional)
+        <textarea v-model="form.bio" rows="4" maxlength="1000"></textarea>
+      </label>
+      <p v-if="fieldErrors.bio" class="field-error">{{ fieldErrors.bio[0] }}</p>
+
+      <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
+      <p v-if="successMessage" class="form-success">{{ successMessage }}</p>
+
+      <button class="button" type="submit" :disabled="isSaving">
+        {{ isSaving ? 'Saving...' : 'Save profile' }}
+      </button>
+    </form>
+
+    <form class="card form" @submit.prevent="changePassword">
+      <h2>{{ hasPassword ? 'Change password' : 'Set a password' }}</h2>
+      <p v-if="!hasPassword" class="hint">
+        You sign in with Google. Setting a password lets you log in with your username too.
+      </p>
+
+      <label v-if="hasPassword">
+        Current password
+        <input v-model="currentPassword" type="password" autocomplete="current-password" required />
+      </label>
+
+      <label>
+        New password
+        <input v-model="newPassword" type="password" autocomplete="new-password" minlength="8" required />
+      </label>
+
+      <p v-if="passwordError" class="form-error">{{ passwordError }}</p>
+      <p v-if="passwordMessage" class="form-success">{{ passwordMessage }}</p>
+
+      <button class="button" type="submit">{{ hasPassword ? 'Change password' : 'Set password' }}</button>
+    </form>
+  </template>
+</template>
+
+<style scoped>
+.welcome {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--color-accent);
+  background: var(--color-surface);
+}
+
+.profile-form {
+  max-width: 600px;
+  margin-bottom: 1.5rem;
+}
+
+.form h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+/* Puts related fields side by side, and stacks them on narrow screens. */
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.form-row label {
+  flex: 1 1 180px;
+}
+
+.form-row label.short {
+  flex: 0 1 100px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-muted);
+}
+</style>

@@ -115,7 +115,7 @@ router.get('/callback', async (req, res) => {
   );
 
   setAuthCookie(res, created.rows[0].user_id);
-  res.redirect('/listings');
+  res.redirect('/profile?welcome=1');
 });
 
 // Trade the one-time code for an access token, then ask Google who the person is.

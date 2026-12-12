@@ -69,11 +69,13 @@ a {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
-input {
+input,
+textarea {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -139,6 +141,12 @@ input {
 .form-error {
   margin: 0;
   color: var(--color-error);
+}
+
+.form-success {
+  margin: 0;
+  color: var(--color-accent);
+  font-weight: bold;
 }
 
 .button-secondary {

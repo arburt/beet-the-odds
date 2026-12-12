@@ -22,7 +22,7 @@ async function handleLogout() {
       </nav>
 
       <div v-if="currentUser" class="account">
-        <span>Hi, {{ currentUser.username }}</span>
+        <RouterLink to="/profile">Hi, {{ currentUser.username }}</RouterLink>
         <button class="link-button" type="button" @click="handleLogout">Log out</button>
       </div>
       <div v-else class="account">
