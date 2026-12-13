@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.ts';
-import { requireAuth, requireDonor } from '../auth.ts';
+import { getUserId, requireAuth, requireDonor, requireRecipient } from '../auth.ts';
 import { idParamSchema, listingSchema } from '../validation.ts';
 import { MAX_PHOTOS_PER_LISTING, deletePhotoFile, receivePhoto } from '../photos.ts';
 import type { NextFunction, Request, Response } from 'express';
@@ -17,17 +17,27 @@ const LISTING_COLUMNS = `
   l.title, l.description, l.category, l.condition, l.pounds,
   l.pickup_from::text AS "pickupFrom", l.pickup_until::text AS "pickupUntil",
   l.best_before::text AS "bestBefore", l.needs_cold AS "needsCold",
-  l.address, l.city, l.state, l.zip, l.status, l.created_at AS "createdAt",
+  l.address, l.city, l.state, l.zip, l.created_at AS "createdAt",
+  l.claimed_by AS "claimedBy", l.claimed_at AS "claimedAt", l.picked_up_at AS "pickedUpAt",
+  CASE
+    WHEN l.picked_up_at IS NOT NULL THEN 'picked_up'
+    WHEN l.claimed_at IS NOT NULL THEN 'claimed'
+    ELSE 'available'
+  END AS status,
   (SELECT filename FROM listing_photos p WHERE p.listing_id = l.id ORDER BY p.id LIMIT 1) AS "coverPhoto"`;
 
-// "coverPhoto" above is a query inside the query: the first photo of each listing, or null.
+// "status" above is worked out from the claim dates (see init.sql).
+// CASE is SQL's if / else if / else: the first WHEN that's true wins.
+// "coverPhoto" is a query inside the query: the first photo of each listing, or null.
 
 // JOIN adds the matching user row to each listing, so we can show the donor's name.
 const LISTING_FROM = 'FROM listings l JOIN users u ON u.id = l.user_id';
 
-// GET /api/listings - every listing, newest first
+// GET /api/listings - every listing nobody has claimed yet, newest first
 router.get('/', async (req, res) => {
-  const result = await db.query(`SELECT ${LISTING_COLUMNS} ${LISTING_FROM} ORDER BY l.created_at DESC`);
+  const result = await db.query(
+    `SELECT ${LISTING_COLUMNS} ${LISTING_FROM} WHERE l.claimed_at IS NULL ORDER BY l.created_at DESC`
+  );
   res.json(result.rows);
 });
 
@@ -40,6 +50,27 @@ router.get('/mine', requireAuth, async (req, res) => {
   );
   res.json(result.rows);
 });
+
+// GET /api/listings/claimed - the listings the logged-in recipient has claimed, newest claim first.
+// Like /mine, this must come before /:id.
+router.get('/claimed', requireAuth, async (req, res) => {
+  const result = await db.query(
+    `SELECT ${LISTING_COLUMNS} ${LISTING_FROM} WHERE l.claimed_by = $1 ORDER BY l.claimed_at DESC`,
+    [res.locals.userId]
+  );
+  res.json(result.rows);
+});
+
+// The contact details one person sees about the other once food is claimed.
+// Profile fields are optional, so any of these can be null.
+async function getContact(userId: number) {
+  const result = await db.query(
+    `SELECT entity_name AS "name", contact_name AS "contactName", email, phone
+     FROM users WHERE id = $1`,
+    [userId]
+  );
+  return result.rows[0] ?? null;
+}
 
 // GET /api/listings/:id - one listing
 router.get('/:id', async (req, res) => {
@@ -62,7 +93,19 @@ router.get('/:id', async (req, res) => {
     'SELECT id, filename FROM listing_photos WHERE listing_id = $1 ORDER BY id',
     [id.data]
   );
-  res.json({ ...listing, photos: photos.rows });
+
+  // Contact details go only to the two people involved in a claim:
+  // the recipient who claimed it sees the donor, and the donor sees the recipient.
+  // Everyone else gets null. getUserId doesn't require a login, so visitors can still see the page.
+  const viewerId = getUserId(req);
+  let contact = null;
+  if (viewerId !== null && viewerId === listing.claimedBy) {
+    contact = await getContact(listing.userId);
+  } else if (viewerId !== null && viewerId === listing.userId && listing.claimedBy !== null) {
+    contact = await getContact(listing.claimedBy);
+  }
+
+  res.json({ ...listing, photos: photos.rows, contact });
 });
 
 // POST /api/listings - create a listing (donors only)
@@ -266,6 +309,82 @@ router.delete('/:id/photos/:photoId', requireAuth, requireListingOwner, async (r
 
   await deletePhotoFile(result.rows[0].filename);
 
+  res.status(204).end();
+});
+
+// POST /api/listings/:id/claim - claim a listing (recipients only)
+router.post('/:id/claim', requireAuth, requireRecipient, async (req, res) => {
+  const id = idParamSchema.safeParse(req.params.id);
+  if (!id.success) {
+    res.status(404).json({ error: 'Listing not found' });
+    return;
+  }
+
+  // The check and the change happen in ONE statement: "claim it, but only if nobody has".
+  // If two people click Claim at the same moment, the database runs one UPDATE first;
+  // the second then finds claimed_at already set, changes nothing, and gets the 409 below.
+  const claimed = await db.query(
+    `UPDATE listings SET claimed_by = $1, claimed_at = now()
+     WHERE id = $2 AND claimed_at IS NULL
+     RETURNING id`,
+    [res.locals.userId, id.data]
+  );
+
+  if (claimed.rowCount === 0) {
+    // Nothing changed. Either the listing doesn't exist, or someone claimed it first.
+    const exists = await db.query('SELECT id FROM listings WHERE id = $1', [id.data]);
+    if (exists.rowCount === 0) {
+      res.status(404).json({ error: 'Listing not found' });
+    } else {
+      // 409 Conflict: the request was fine, but the listing's state doesn't allow it.
+      res.status(409).json({ error: 'Someone has already claimed this listing' });
+    }
+    return;
+  }
+  res.status(204).end();
+});
+
+// DELETE /api/listings/:id/claim - cancel a claim, so the listing is available again.
+router.delete('/:id/claim', requireAuth, async (req, res) => {
+  const id = idParamSchema.safeParse(req.params.id);
+  if (!id.success) {
+    res.status(404).json({ error: 'Listing not found' });
+    return;
+  }
+
+  const updated = await db.query(
+    `UPDATE listings SET claimed_by = NULL, claimed_at = NULL
+    WHERE id = $1 AND (claimed_by = $2 OR user_id = $2) AND claimed_at IS NOT NULL AND picked_up_at IS NULL`,
+    [id.data, res.locals.userId]
+  );
+
+  if (updated.rowCount === 0) {
+    res.status(404).json({ error: 'No claim to cancel' });
+    return;
+  }
+  res.status(204).end();
+});
+
+// POST /api/listings/:id/pickup - mark claimed food as picked up (the donor only)
+router.post('/:id/pickup', requireAuth, async (req, res) => {
+  const id = idParamSchema.safeParse(req.params.id);
+  if (!id.success) {
+    res.status(404).json({ error: 'Listing not found' });
+    return;
+  }
+
+  // Only the owner, only once it's claimed, and only once.
+  const updated = await db.query(
+    `UPDATE listings SET picked_up_at = now()
+     WHERE id = $1 AND user_id = $2 AND claimed_at IS NOT NULL AND picked_up_at IS NULL
+     RETURNING id`,
+    [id.data, res.locals.userId]
+  );
+
+  if (updated.rowCount === 0) {
+    res.status(404).json({ error: 'No claimed listing to mark as picked up' });
+    return;
+  }
   res.status(204).end();
 });
 

@@ -1,16 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { formatDate, type Listing } from '../listings';
+import { STATUS_LABELS, formatDate, type Listing } from '../listings';
 
 const listings = ref<Listing[]>([]);
 const isLoading = ref(true);
 const errorMessage = ref('');
-
-const STATUS_LABELS: Record<Listing['status'], string> = {
-  available: 'Available',
-  claimed: 'Claimed',
-  picked_up: 'Picked up',
-};
 
 async function loadMyListings() {
   try {

@@ -5,6 +5,16 @@ export interface Photo {
   filename: string;
 }
 
+// The other person in a claim. Profile fields are optional, so any can be null.
+export interface Contact {
+  name: string | null;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+}
+
+export type ListingStatus = 'available' | 'claimed' | 'picked_up';
+
 export interface Listing {
   id: number;
   userId: number;
@@ -22,13 +32,25 @@ export interface Listing {
   city: string;
   state: string;
   zip: string;
-  status: 'available' | 'claimed' | 'picked_up';
+  status: ListingStatus;
   createdAt: string;
+  // Who claimed it (a user ID), and when. null until it happens.
+  claimedBy: number | null;
+  claimedAt: string | null;
+  pickedUpAt: string | null;
   // The first photo's file name, or null if there are none.
   coverPhoto: string | null;
-  // All photos. Only sent when loading a single listing.
+  // These two are only sent when loading a single listing.
   photos?: Photo[];
+  // The other person in the claim, if you're one of the two people involved.
+  contact?: Contact | null;
 }
+
+export const STATUS_LABELS: Record<ListingStatus, string> = {
+  available: 'Available',
+  claimed: 'Claimed',
+  picked_up: 'Picked up',
+};
 
 // The address the server serves a photo file from.
 export function photoUrl(filename: string): string {
@@ -51,6 +73,12 @@ export const CONDITION_LABELS: Record<string, string> = {
   imperfect: 'Imperfect (odd shape, bruised)',
   near_date: 'Near its best-before date',
 };
+
+// For moments in time, like claimedAt ("2026-12-12T20:15:00.000Z").
+// Unlike plain dates, these are exact instants, so converting to local time is correct.
+export function formatTimestamp(text: string): string {
+  return new Date(text).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 // Turns "2026-12-20" into "Dec 20, 2026".
 // new Date('2026-12-20') would read it as midnight UTC, which is the evening of

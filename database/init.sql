@@ -47,9 +47,19 @@ CREATE TABLE listings (
   city          TEXT NOT NULL,
   state         TEXT NOT NULL,
   zip           TEXT NOT NULL,
-  status        TEXT NOT NULL DEFAULT 'available'
-                CHECK (status IN ('available', 'claimed', 'picked_up')),
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  -- Claims. A listing is claimed whole, by one recipient at a time.
+  -- There's no status column: the server works it out from these, so the two can never disagree.
+  --   claimed_at empty              -> available
+  --   claimed_at set, picked_up_at empty -> claimed
+  --   picked_up_at set              -> picked up
+  -- If the recipient's account is deleted, claimed_by empties but the dates stay as history.
+  claimed_by    INTEGER REFERENCES users (id) ON DELETE SET NULL,
+  claimed_at    TIMESTAMPTZ,
+  picked_up_at  TIMESTAMPTZ,
+  -- Food can't be picked up before someone claims it.
+  CHECK (picked_up_at IS NULL OR claimed_at IS NOT NULL)
 );
 
 -- Photos of a listing. The image files are stored on disk; this table only holds their names.

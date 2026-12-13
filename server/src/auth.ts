@@ -23,38 +23,55 @@ export function clearAuthCookie(res: Response) {
   res.clearCookie('token');
 }
 
-// Middleware: runs before a route and only lets logged-in users through.
-// On success, the route can read the user's ID from res.locals.userId.
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
+// Who is logged in, or null if nobody is. Never refuses the request, so it suits
+// pages anyone can see that show a little more to some people.
+export function getUserId(req: Request): number | null {
   const token = req.cookies.token;
-
   if (!token) {
-    res.status(401).json({ error: 'You need to log in' });
-    return;
+    return null;
   }
 
   try {
     const payload = jwt.verify(token, JWT_SECRET) as { userId: number };
-    res.locals.userId = payload.userId;
-    next();
+    return payload.userId;
   } catch {
     // The token was changed, made with a different secret, or has expired.
-    res.status(401).json({ error: 'You need to log in' });
+    return null;
   }
 }
 
-// Middleware: only lets donors through. Use it after requireAuth, which sets the user ID.
-// The account type is read from the database, not the request, so nobody can fake it.
-export async function requireDonor(req: Request, res: Response, next: NextFunction) {
-  const result = await db.query<{ account_type: string }>(
-    'SELECT account_type FROM users WHERE id = $1',
-    [res.locals.userId]
-  );
-
-  if (result.rows[0]?.account_type !== 'donor') {
-    // 403 means "we know who you are, but you're not allowed to do this".
-    res.status(403).json({ error: 'Only donors can post listings' });
+// Middleware: runs before a route and only lets logged-in users through.
+// On success, the route can read the user's ID from res.locals.userId.
+export function requireAuth(req: Request, res: Response, next: NextFunction) {
+  const userId = getUserId(req);
+  if (userId === null) {
+    res.status(401).json({ error: 'You need to log in' });
     return;
   }
+
+  res.locals.userId = userId;
   next();
 }
+
+// Builds a middleware that only lets one account type through.
+// This function doesn't check anything itself: it returns the function that does.
+// Use the result after requireAuth, which sets the user ID.
+// The account type is read from the database, not the request, so nobody can fake it.
+function requireAccountType(accountType: 'donor' | 'recipient', message: string) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const result = await db.query<{ account_type: string }>(
+      'SELECT account_type FROM users WHERE id = $1',
+      [res.locals.userId]
+    );
+
+    if (result.rows[0]?.account_type !== accountType) {
+      // 403 means "we know who you are, but you're not allowed to do this".
+      res.status(403).json({ error: message });
+      return;
+    }
+    next();
+  };
+}
+
+export const requireDonor = requireAccountType('donor', 'Only donors can post listings');
+export const requireRecipient = requireAccountType('recipient', 'Only food banks and nonprofits can claim food');

@@ -24,6 +24,8 @@ async function handleLogout() {
           <RouterLink to="/my-listings">My listings</RouterLink>
           <RouterLink to="/listings/new">Post food</RouterLink>
         </template>
+        <!-- Only recipients claim food. -->
+        <RouterLink v-if="currentUser?.accountType === 'recipient'" to="/my-claims">My claims</RouterLink>
       </nav>
 
       <div v-if="currentUser" class="account">

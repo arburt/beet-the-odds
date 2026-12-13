@@ -190,5 +190,21 @@ JOIN listings l ON l.title = demo.title
 -- Only match demo donors' listings, in case a real user posts one with the same title.
 JOIN users u ON u.id = l.user_id AND u.username LIKE 'demo\_%';
 
--- Demo claims by the recipient accounts will be added here in step 9,
--- once the claims table exists.
+-- Demo claims: some listings claimed by the demo recipients, and two already picked up.
+-- claimed_days_ago / picked_up_days_ago set the dates; NULL means "not picked up yet".
+UPDATE listings l
+SET claimed_by = r.id,
+    claimed_at = now() - demo.claimed_days_ago * interval '1 day',
+    picked_up_at = now() - demo.picked_up_days_ago * interval '1 day'
+FROM (VALUES
+  ('Small red potatoes',          'demo_prairietable', 2, 1),
+  ('Day-old bread',               'demo_prairietable', 1, NULL),
+  ('Canned vegetables and beans', 'demo_lakeside',     3, 2),
+  ('Very ripe bananas',           'demo_lakeside',     1, NULL),
+  ('Bruised apples',              'demo_maplekitchen', 1, NULL),
+  ('Yogurt cups near their date', 'demo_maplekitchen', 0, NULL)
+) AS demo (title, recipient, claimed_days_ago, picked_up_days_ago)
+JOIN users r ON r.username = demo.recipient
+WHERE l.title = demo.title
+  -- Only demo donors' listings, as above.
+  AND l.user_id IN (SELECT id FROM users WHERE username LIKE 'demo\_%');
