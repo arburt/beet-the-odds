@@ -51,21 +51,30 @@ const addressFields = {
   zip: z.string().trim().regex(/^[0-9]{5}$/, 'Enter a 5-digit ZIP code'),
 };
 
-// Rules for the profile form.
-export const profileSchema = z.object({
-  entityName: z.string().trim().min(1, 'Enter your organization or farm name').max(100),
-  contactName: z.string().trim().min(1, 'Enter a contact name').max(100),
-  email: z.email('Enter a valid email address').trim().toLowerCase(),
-  phone: z
+// Makes any text rule optional: trims the box, turns an empty box into null,
+// and only runs the given rule when something was actually typed.
+// .pipe() passes the result of the first schema on to the second one.
+// z.ZodType<unknown, string> means "any rule whose input is a string".
+function optional<T extends z.ZodType<unknown, string>>(rule: T) {
+  return z
     .string()
     .trim()
-    .regex(/^[0-9 ()+.-]{7,20}$/, 'Enter a valid phone number'),
-  ...addressFields,
+    .transform((value) => (value === '' ? null : value))
+    .pipe(rule.nullable());
+}
+
+// Rules for the profile form. Every field is optional.
+export const profileSchema = z.object({
+  entityName: optional(z.string().max(100, 'Must be at most 100 characters')),
+  contactName: optional(z.string().max(100, 'Must be at most 100 characters')),
+  email: optional(z.email('Enter a valid email address').toLowerCase()),
+  phone: optional(z.string().regex(/^[0-9 ()+.-]{7,20}$/, 'Enter a valid phone number')),
+  address: optional(addressFields.address),
+  city: optional(addressFields.city),
+  state: optional(addressFields.state),
+  zip: optional(addressFields.zip),
   bio: optionalText(1000),
-  // Only http and https links, so nobody can save a link that runs code (javascript:...).
-  website: z
-    .union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Enter a full link starting with http:// or https://' })])
-    .transform((value) => (value === '' ? null : value)),
+  website: optional(z.url({ protocol: /^https?$/, error: 'Enter a full link starting with http:// or https://' })),
 });
 
 // Rules for changing a username.

@@ -254,7 +254,7 @@ router.delete('/:id/photos/:photoId', requireAuth, requireListingOwner, async (r
     return;
   }
 
-  const result = await db.query('DELETE FROM listing_photos WHERE id = $1 AND listing_id = $2 RETURNING filename', [
+  const result = await db.query<{ filename: string }>('DELETE FROM listing_photos WHERE id = $1 AND listing_id = $2 RETURNING filename', [
     photoId.data,
     res.locals.listingId,
   ]);

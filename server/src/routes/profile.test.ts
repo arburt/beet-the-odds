@@ -47,6 +47,16 @@ describe('profile', () => {
     expect(saved.body.entityName).toBe('Green Acres Farm');
   });
 
+  test('saves an empty profile, turning blank boxes into null', async () => {
+    // Every field blank (or just spaces), as if the user cleared the whole form.
+    const blankProfile = Object.fromEntries(Object.keys(validProfile).map((key) => [key, '  ']));
+    const response = await agent.put('/api/profile').send(blankProfile);
+    expect(response.status).toBe(200);
+    expect(response.body.entityName).toBeNull();
+    expect(response.body.email).toBeNull();
+    expect(response.body.zip).toBeNull();
+  });
+
   test('rejects a bad ZIP code', async () => {
     const response = await agent.put('/api/profile').send({ ...validProfile, zip: '5505' });
     expect(response.status).toBe(400);

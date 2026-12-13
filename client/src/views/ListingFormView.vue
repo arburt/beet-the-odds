@@ -137,7 +137,7 @@ onMounted(loadForm);
       <label>
         Category
         <select v-model="form.category" required>
-          <option value="" disabled>Choose one</option>
+          <option value="" disabled hidden>Choose one</option>
           <!-- v-for over an object gives each value and its key. -->
           <option v-for="(label, value) in CATEGORY_LABELS" :key="value" :value="value">{{ label }}</option>
         </select>
@@ -145,7 +145,7 @@ onMounted(loadForm);
       <label>
         Condition
         <select v-model="form.condition" required>
-          <option value="" disabled>Choose one</option>
+          <option value="" disabled hidden>Choose one</option>
           <option v-for="(label, value) in CONDITION_LABELS" :key="value" :value="value">{{ label }}</option>
         </select>
       </label>

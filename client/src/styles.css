@@ -10,6 +10,10 @@
   --color-accent: #5f6f3a;       /* leafy green */
   --color-error: #a8321e;
 
+  /* Dropdown arrow. An SVG used as an image can't read CSS variables, so its
+     color is written in by hand: it matches --color-muted (# is written %23). */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b5f52' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
   --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-heading: Georgia, 'Times New Roman', serif;
   --radius: 8px;
@@ -28,6 +32,7 @@
   --color-on-primary: #221c17;
   --color-accent: #aebf83;       /* gently lifted sage */
   --color-error: #f08a70;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23baad9d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   color-scheme: dark;
 }
@@ -83,6 +88,37 @@ textarea {
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
+}
+
+/* Text areas can be dragged taller, but not wider or shorter than they start.
+   Their starting size is rows="4": 4 lines (lh = one line's height),
+   plus the top and bottom padding (0.5rem each) and the 1px borders. */
+textarea {
+  resize: vertical;
+  min-height: calc(6em + 1rem + 2px);   /* fallback: 4 lines × 1.5 */
+  min-height: calc(4lh + 1rem + 2px);   /* newer browsers use this one */
+}
+
+/* The field you're typing in. Replaces the browser's default focus ring
+   (thick and near-black) with a thinner one in the theme's rose.
+   The negative offset lays the ring over the field's own border. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 1.5px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+/* Browsers don't let you move their built-in dropdown arrow, so we hide it
+   and draw our own chevron (an SVG image from --select-arrow, set per theme). */
+select {
+  appearance: none;
+  padding-right: 2.5rem; /* keeps long option text from running under the arrow */
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  /* Distance from the right edge: bigger = further left. */
+  background-position: right 0.9rem center;
+  background-size: 0.75rem;
 }
 
 /* Centers content and keeps lines from getting too long. */

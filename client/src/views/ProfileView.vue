@@ -174,27 +174,28 @@ onMounted(loadProfile);
   <template v-else>
     <form class="card form profile-form" @submit.prevent="saveProfile">
       <h2>{{ accountType === 'donor' ? 'Farm or business details' : 'Organization details' }}</h2>
+      <p class="hint">Every field is optional. Fill in what you'd like others to see.</p>
 
       <label>
         {{ accountType === 'donor' ? 'Farm or business name' : 'Organization name' }}
-        <input v-model="form.entityName" required maxlength="100" />
+        <input v-model="form.entityName" maxlength="100" />
       </label>
       <p v-if="fieldErrors.entityName" class="field-error">{{ fieldErrors.entityName[0] }}</p>
 
       <label>
         Contact name
-        <input v-model="form.contactName" autocomplete="name" required maxlength="100" />
+        <input v-model="form.contactName" autocomplete="name" maxlength="100" />
       </label>
       <p v-if="fieldErrors.contactName" class="field-error">{{ fieldErrors.contactName[0] }}</p>
 
       <div class="form-row">
         <label>
           Email
-          <input v-model="form.email" type="email" autocomplete="email" required />
+          <input v-model="form.email" type="email" autocomplete="email" />
         </label>
         <label>
           Phone
-          <input v-model="form.phone" type="tel" autocomplete="tel" required />
+          <input v-model="form.phone" type="tel" autocomplete="tel" />
         </label>
       </div>
       <p v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email[0] }}</p>
@@ -202,22 +203,22 @@ onMounted(loadProfile);
 
       <label>
         Street address
-        <input v-model="form.address" autocomplete="street-address" required maxlength="200" />
+        <input v-model="form.address" autocomplete="street-address" maxlength="200" />
       </label>
       <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
 
       <div class="form-row">
         <label>
           City
-          <input v-model="form.city" autocomplete="address-level2" required maxlength="100" />
+          <input v-model="form.city" autocomplete="address-level2" maxlength="100" />
         </label>
         <label class="short">
           State
-          <input v-model="form.state" autocomplete="address-level1" required maxlength="2" placeholder="MN" />
+          <input v-model="form.state" autocomplete="address-level1" maxlength="2" placeholder="MN" />
         </label>
         <label class="short">
           ZIP
-          <input v-model="form.zip" autocomplete="postal-code" inputmode="numeric" required maxlength="5" />
+          <input v-model="form.zip" autocomplete="postal-code" inputmode="numeric" maxlength="5" />
         </label>
       </div>
       <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
@@ -225,13 +226,13 @@ onMounted(loadProfile);
       <p v-if="fieldErrors.zip" class="field-error">{{ fieldErrors.zip[0] }}</p>
 
       <label>
-        Website (optional)
+        Website
         <input v-model="form.website" type="url" placeholder="https://" />
       </label>
       <p v-if="fieldErrors.website" class="field-error">{{ fieldErrors.website[0] }}</p>
 
       <label>
-        About (optional)
+        About
         <textarea v-model="form.bio" rows="4" maxlength="1000"></textarea>
       </label>
       <p v-if="fieldErrors.bio" class="field-error">{{ fieldErrors.bio[0] }}</p>
