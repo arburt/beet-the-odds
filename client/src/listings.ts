@@ -1,5 +1,10 @@
 // Shared listing types and display helpers, used by several pages.
 
+export interface Photo {
+  id: number;
+  filename: string;
+}
+
 export interface Listing {
   id: number;
   userId: number;
@@ -19,6 +24,15 @@ export interface Listing {
   zip: string;
   status: 'available' | 'claimed' | 'picked_up';
   createdAt: string;
+  // The first photo's file name, or null if there are none.
+  coverPhoto: string | null;
+  // All photos. Only sent when loading a single listing.
+  photos?: Photo[];
+}
+
+// The address the server serves a photo file from.
+export function photoUrl(filename: string): string {
+  return `/api/photos/${filename}`;
 }
 
 // The values the server accepts (keys), and the words we show people (values).

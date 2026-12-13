@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { db } from '../db.ts';
 import { requireAuth, requireDonor } from '../auth.ts';
 import { idParamSchema, listingSchema } from '../validation.ts';
+import { MAX_PHOTOS_PER_LISTING, deletePhotoFile, receivePhoto } from '../photos.ts';
+import type { NextFunction, Request, Response } from 'express';
 
 const router = Router();
 
@@ -15,7 +17,10 @@ const LISTING_COLUMNS = `
   l.title, l.description, l.category, l.condition, l.pounds,
   l.pickup_from::text AS "pickupFrom", l.pickup_until::text AS "pickupUntil",
   l.best_before::text AS "bestBefore", l.needs_cold AS "needsCold",
-  l.address, l.city, l.state, l.zip, l.status, l.created_at AS "createdAt"`;
+  l.address, l.city, l.state, l.zip, l.status, l.created_at AS "createdAt",
+  (SELECT filename FROM listing_photos p WHERE p.listing_id = l.id ORDER BY p.id LIMIT 1) AS "coverPhoto"`;
+
+// "coverPhoto" above is a query inside the query: the first photo of each listing, or null.
 
 // JOIN adds the matching user row to each listing, so we can show the donor's name.
 const LISTING_FROM = 'FROM listings l JOIN users u ON u.id = l.user_id';
@@ -51,7 +56,13 @@ router.get('/:id', async (req, res) => {
     res.status(404).json({ error: 'Listing not found' });
     return;
   }
-  res.json(listing);
+
+  // A listing can have several photos, so they come from a second query.
+  const photos = await db.query<{ id: number; filename: string }>(
+    'SELECT id, filename FROM listing_photos WHERE listing_id = $1 ORDER BY id',
+    [id.data]
+  );
+  res.json({ ...listing, photos: photos.rows });
 });
 
 // POST /api/listings - create a listing (donors only)
@@ -147,6 +158,14 @@ router.delete('/:id', requireAuth, async (req, res) => {
     return;
   }
 
+  // Find this listing's photo files first. Deleting the listing also deletes the photo rows
+  // (ON DELETE CASCADE), and then we'd no longer know which files to remove.
+  const photos = await db.query<{ filename: string }>(
+    `SELECT p.filename FROM listing_photos p JOIN listings l ON l.id = p.listing_id
+     WHERE l.id = $1 AND l.user_id = $2`,
+    [id.data, res.locals.userId]
+  );
+
   const result = await db.query('DELETE FROM listings WHERE id = $1 AND user_id = $2', [
     id.data,
     res.locals.userId,
@@ -156,6 +175,97 @@ router.delete('/:id', requireAuth, async (req, res) => {
     res.status(404).json({ error: 'Listing not found' });
     return;
   }
+
+  for (const photo of photos.rows) {
+    await deletePhotoFile(photo.filename);
+  }
+  res.status(204).end();
+});
+
+// Middleware for the photo routes: only lets the listing's owner through.
+// On success, the route can read the listing's ID from res.locals.listingId.
+async function requireListingOwner(req: Request, res: Response, next: NextFunction) {
+  const id = idParamSchema.safeParse(req.params.id);
+  if (!id.success) {
+    res.status(404).json({ error: 'Listing not found' });
+    return;
+  }
+
+  const result = await db.query('SELECT id FROM listings WHERE id = $1 AND user_id = $2', [
+    id.data,
+    res.locals.userId,
+  ]);
+  if (result.rowCount === 0) {
+    res.status(404).json({ error: 'Listing not found' });
+    return;
+  }
+
+  res.locals.listingId = id.data;
+  next();
+}
+
+// Middleware: stops the upload if the listing already has the most photos allowed.
+async function requirePhotoSpace(req: Request, res: Response, next: NextFunction) {
+  const result = await db.query<{ count: number }>(
+    'SELECT count(*)::int AS count FROM listing_photos WHERE listing_id = $1',
+    [res.locals.listingId]
+  );
+  if (result.rows[0].count >= MAX_PHOTOS_PER_LISTING) {
+    res.status(400).json({ error: `A listing can have at most ${MAX_PHOTOS_PER_LISTING} photos` });
+    return;
+  }
+  next();
+}
+
+// POST /api/listings/:id/photos - add one photo (the listing's owner only).
+// Each step can stop the request. The checks come before receivePhoto,
+// so a stranger's file is never even saved to disk.
+router.post(
+  '/:id/photos',
+  requireAuth,
+  requireListingOwner,
+  requirePhotoSpace,
+  receivePhoto,
+  async (req, res) => {
+    // receivePhoto has saved the file, and req.file describes it.
+    // The ! tells TypeScript "this can't be undefined": receivePhoto already checked.
+    const filename = req.file!.filename;
+
+    try {
+      const saved = await db.query<{ id: number; filename: string }>(
+        'INSERT INTO listing_photos (listing_id, filename) VALUES ($1, $2) RETURNING id, filename',
+        [res.locals.listingId, filename]
+      );
+      res.status(201).json(saved.rows[0]);
+    } catch (error) {
+      // Saving the row failed, so don't leave the file behind. Then let Express send a 500.
+      await deletePhotoFile(filename);
+      throw error;
+    }
+  }
+);
+
+// DELETE /api/listings/:id/photos/:photoId - remove one photo (the listing's owner only)
+router.delete('/:id/photos/:photoId', requireAuth, requireListingOwner, async (req, res) => {
+  const photoId = idParamSchema.safeParse(req.params.photoId);
+  
+  if (!photoId.success) {
+    res.status(404).json({ error: 'Photo not found' });
+    return;
+  }
+
+  const result = await db.query('DELETE FROM listing_photos WHERE id = $1 AND listing_id = $2 RETURNING filename', [
+    photoId.data,
+    res.locals.listingId,
+  ]);
+
+  if (result.rowCount === 0) {
+    res.status(404).json({ error: 'Photo not found' });
+    return;
+  }
+
+  await deletePhotoFile(result.rows[0].filename);
+
   res.status(204).end();
 });
 

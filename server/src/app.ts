@@ -4,6 +4,7 @@ import authRouter from './routes/auth.ts';
 import googleRouter from './routes/google.ts';
 import listingsRouter from './routes/listings.ts';
 import profileRouter from './routes/profile.ts';
+import { DEMO_PHOTO_DIR, UPLOAD_DIR } from './photos.ts';
 
 // The app lives in its own file so tests can use it without starting the server.
 export const app = express();
@@ -18,6 +19,13 @@ app.use(cookieParser());
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
+
+// Serve uploaded photos as plain files, e.g. /api/photos/1b2c....jpg
+// "nosniff" tells browsers to trust the file extension (.jpg) and never guess the type,
+// so a file that secretly contains HTML or JavaScript can't run as a web page.
+// If a file isn't in the uploads folder, the demo photos folder is checked next.
+const photoOptions = { setHeaders: (res: express.Response) => res.set('X-Content-Type-Options', 'nosniff') };
+app.use('/api/photos', express.static(UPLOAD_DIR, photoOptions), express.static(DEMO_PHOTO_DIR, photoOptions));
 
 app.use('/api/auth/google', googleRouter);
 app.use('/api/auth', authRouter);

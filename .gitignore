@@ -1,5 +1,8 @@
 node_modules/
 dist/
 
+# Photos people upload while testing locally
+server/uploads/
+
 # Secrets: never commit these
 .env

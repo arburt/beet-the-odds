@@ -51,3 +51,12 @@ CREATE TABLE listings (
                 CHECK (status IN ('available', 'claimed', 'picked_up')),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Photos of a listing. The image files are stored on disk; this table only holds their names.
+CREATE TABLE listing_photos (
+  id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  -- Deleting a listing deletes these rows too. (The files are removed by our code.)
+  listing_id  INTEGER NOT NULL REFERENCES listings (id) ON DELETE CASCADE,
+  filename    TEXT NOT NULL UNIQUE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

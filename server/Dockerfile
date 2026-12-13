@@ -12,6 +12,10 @@ RUN npm ci
 # Copy the rest of our code.
 COPY --chown=node:node . .
 
+# A folder for uploaded photos, owned by the "node" user so the server can write to it.
+# The volume in compose.yaml is mounted here, and starts with this folder's owner.
+RUN mkdir -p uploads && chown node:node uploads
+
 # Run as a regular user instead of root (administrator).
 USER node
 

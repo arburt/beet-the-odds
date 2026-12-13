@@ -31,6 +31,9 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
       # Must exactly match a redirect URI in the Google console.
       GOOGLE_REDIRECT_URI: http://localhost:5173/api/auth/google/callback
+    # Uploaded photos live in a volume, so they survive rebuilds, like the database does.
+    volumes:
+      - uploads-data:/app/uploads
     # Wait until the database is ready.
     depends_on:
       database:
@@ -67,3 +70,4 @@ services:
 
 volumes:
   database-data:
+  uploads-data:

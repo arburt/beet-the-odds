@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { CATEGORY_LABELS, formatDate, type Listing } from '../listings';
+import { CATEGORY_LABELS, formatDate, photoUrl, type Listing } from '../listings';
 
 const listings = ref<Listing[]>([]);
 const isLoading = ref(true);
@@ -53,6 +53,8 @@ onMounted(loadListings);
 
     <ul class="listing-grid">
       <li v-for="listing in filteredListings" :key="listing.id" class="card">
+        <!-- alt="" because the title below already describes it for screen readers -->
+        <img v-if="listing.coverPhoto" :src="photoUrl(listing.coverPhoto)" alt="" class="cover" loading="lazy" />
         <h2>
           <!-- :to with backticks builds the link from the listing's ID, like /listings/7 -->
           <RouterLink :to="`/listings/${listing.id}`">{{ listing.title }}</RouterLink>
@@ -80,6 +82,16 @@ onMounted(loadListings);
   margin-top: 1rem;
   padding: 0;
   list-style: none;
+}
+
+/* Every card's photo is the same shape. object-fit: cover crops instead of stretching. */
+.cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 0.5rem;
+  border-radius: var(--radius);
+  object-fit: cover;
 }
 
 .listing-grid h2 {
