@@ -40,6 +40,9 @@ export interface Listing {
   pickedUpAt: string | null;
   // The first photo's file name, or null if there are none.
   coverPhoto: string | null;
+  // The center of the listing's ZIP code, for the map. null if we don't know that ZIP code.
+  latitude: number | null;
+  longitude: number | null;
   // Miles from the searched ZIP code. Only sent when searching near one.
   distanceMiles?: number;
   // These two are only sent when loading a single listing.

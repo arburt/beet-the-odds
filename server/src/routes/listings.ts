@@ -19,6 +19,7 @@ const LISTING_COLUMNS = `
   l.best_before::text AS "bestBefore", l.needs_cold AS "needsCold",
   l.address, l.city, l.state, l.zip, l.created_at AS "createdAt",
   l.claimed_by AS "claimedBy", l.claimed_at AS "claimedAt", l.picked_up_at AS "pickedUpAt",
+  lz.latitude, lz.longitude,
   CASE
     WHEN l.picked_up_at IS NOT NULL THEN 'picked_up'
     WHEN l.claimed_at IS NOT NULL THEN 'claimed'
@@ -31,7 +32,11 @@ const LISTING_COLUMNS = `
 // "coverPhoto" is a query inside the query: the first photo of each listing, or null.
 
 // JOIN adds the matching user row to each listing, so we can show the donor's name.
-const LISTING_FROM = 'FROM listings l JOIN users u ON u.id = l.user_id';
+// LEFT JOIN adds the ZIP code's center point for the map. "LEFT" keeps listings whose
+// ZIP code isn't in our table; their latitude and longitude are just null.
+const LISTING_FROM = `FROM listings l
+  JOIN users u ON u.id = l.user_id
+  LEFT JOIN zip_codes lz ON lz.zip = l.zip`;
 
 // GET /api/listings - listings anyone can still claim, with optional filters from the URL.
 // Newest first, or nearest first when searching near a ZIP code.

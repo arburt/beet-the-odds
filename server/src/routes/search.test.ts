@@ -137,6 +137,15 @@ describe('distance', () => {
     expect(found).not.toContain(ids.unknownZip);
   });
 
+  test("sends each listing's map location, or null if its ZIP code is unknown", async () => {
+    const known = await request(app).get(`/api/listings/${ids.northfield}`);
+    expect(known.body.latitude).toBeCloseTo(44.47, 1);
+    expect(known.body.longitude).toBeCloseTo(-93.18, 1);
+
+    const unknown = await request(app).get(`/api/listings/${ids.unknownZip}`);
+    expect(unknown.body.latitude).toBeNull();
+  });
+
   test('rejects a ZIP code we do not know', async () => {
     const response = await request(app).get('/api/listings?near=00000');
     expect(response.status).toBe(400);

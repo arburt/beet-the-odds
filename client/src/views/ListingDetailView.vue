@@ -11,6 +11,7 @@ import {
   photoUrl,
   type Listing,
 } from '../listings';
+import ListingsMap from '../components/ListingsMap.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -234,6 +235,12 @@ onMounted(loadListing);
       <dd>{{ listing.address }}<br />{{ listing.city }}, {{ listing.state }} {{ listing.zip }}</dd>
     </dl>
 
+    <!-- Only if we know where its ZIP code is. -->
+    <template v-if="listing.latitude !== null">
+      <ListingsMap :listings="[listing]" :show-popups="false" class="small-map" />
+      <p class="hint">The pin marks the ZIP code area, not the exact address.</p>
+    </template>
+
     <p v-if="listing.description" class="description">{{ listing.description }}</p>
 
     <section class="claim">
@@ -405,6 +412,13 @@ onMounted(loadListing);
 .hint {
   color: var(--color-muted);
   font-size: 0.9rem;
+}
+
+/* class="small-map" lands on the map component's outer <div>. ".listing" in front makes this
+   rule more specific than the map's own height, so this one wins. */
+.listing .small-map {
+  height: 220px;
+  margin-top: 1rem;
 }
 
 .owner-actions,

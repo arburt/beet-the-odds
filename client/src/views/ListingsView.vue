@@ -2,12 +2,15 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { CATEGORY_LABELS, CONDITION_LABELS, formatDate, photoUrl, type Listing } from '../listings';
+import ListingsMap from '../components/ListingsMap.vue';
 
 const route = useRoute();
 const router = useRouter();
 
 const listings = ref<Listing[]>([]);
 const isFirstLoad = ref(true);
+// Show the results as cards or on a map. Both show the same filtered listings.
+const view = ref<'list' | 'map'>('list');
 const errorMessage = ref('');
 const fieldErrors = ref<Record<string, string[]>>({});
 
@@ -215,15 +218,26 @@ onBeforeUnmount(() => {
   <p v-else-if="errorMessage" class="form-error">{{ errorMessage }}</p>
 
   <template v-else>
-    <p class="summary">
-      {{ listings.length }} {{ listings.length === 1 ? 'listing' : 'listings' }} · {{ totalPounds }} pounds of food
-    </p>
+    <div class="results-heading">
+      <p class="summary">
+        {{ listings.length }} {{ listings.length === 1 ? 'listing' : 'listings' }} · {{ totalPounds }} pounds of food
+      </p>
+      <!-- aria-pressed tells screen readers which of the two buttons is switched on. -->
+      <div class="view-toggle">
+        <button type="button" :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
+        <button type="button" :aria-pressed="view === 'map'" @click="view = 'map'">Map</button>
+      </div>
+    </div>
 
     <p v-if="listings.length === 0">
       {{ hasFilters ? 'Nothing matches these filters. Try widening your search.' : 'No food is available right now.' }}
     </p>
 
-    <ul class="listing-grid">
+    <!-- v-if builds the map only when it's shown. Switching back and forth rebuilds it,
+         but the tiles it already fetched come from the browser's cache, not OSM's server. -->
+    <ListingsMap v-if="view === 'map'" :listings="listings" />
+
+    <ul v-else class="listing-grid">
       <li v-for="listing in listings" :key="listing.id" class="card">
         <!-- alt="" because the title below already describes it for screen readers -->
         <img v-if="listing.coverPhoto" :src="photoUrl(listing.coverPhoto)" alt="" class="cover" loading="lazy" />
@@ -295,7 +309,46 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.results-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+/* Two buttons joined into one control. The pressed one is filled in. */
+.view-toggle {
+  display: flex;
+}
+
+.view-toggle button {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.view-toggle button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.view-toggle button:last-child {
+  border-left: none;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.view-toggle button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
 .summary {
+  margin: 0;
   color: var(--color-muted);
 }
 
