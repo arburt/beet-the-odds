@@ -1,6 +1,10 @@
 services:
   client:
-    build: ./client
+    build:
+      context: ./client
+      # The client Dockerfile has several stages; "dev" is Vite's development server.
+      # compose.prod.yaml switches this to "production" (Caddy).
+      target: dev
     init: true
     ports:
       - "5173:5173"

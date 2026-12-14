@@ -10,6 +10,10 @@ import { errorHandler, notFound } from './errors.ts';
 // The app lives in its own file so tests can use it without starting the server.
 export const app = express();
 
+// In production, requests arrive through one proxy (Caddy). This tells Express to trust
+// the headers Caddy adds, so req.ip is the visitor's address and req.protocol is "https".
+app.set('trust proxy', 1);
+
 // Read JSON request bodies and make them available as req.body.
 app.use(express.json());
 

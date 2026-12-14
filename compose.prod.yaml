@@ -1,0 +1,43 @@
+# Production changes, layered on top of compose.yaml. Compose merges the two files,
+# so this one only lists what's different. Run with:
+#
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+#
+# Needs SITE_ADDRESS in .env (e.g. SITE_ADDRESS=beettheodds.com), with the domain's DNS
+# pointing at this machine and ports 80 and 443 open. Leave it out to try it on localhost.
+
+services:
+  # In production the client is Caddy: it serves the built Vue app and passes /api to Express.
+  client:
+    build:
+      target: production
+    # !override replaces the development ports (5173) instead of adding to them.
+    ports: !override
+      - "80:80"         # plain HTTP: only used to prove we own the domain, then redirect to HTTPS
+      - "443:443"       # HTTPS
+      - "443:443/udp"   # HTTPS over HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      # Caddy keeps its certificates here, so it doesn't ask for new ones on every restart.
+      - caddy-data:/data
+      - caddy-config:/config
+    # Start again after a crash or a reboot of the machine.
+    restart: unless-stopped
+
+  server:
+    # !reset removes the published port: only Caddy can reach Express, from inside Docker's network.
+    ports: !reset []
+    environment:
+      # Turns on secure (HTTPS only) cookies in auth.ts and routes/google.ts.
+      NODE_ENV: production
+      # Must exactly match a redirect URI in the Google console.
+      GOOGLE_REDIRECT_URI: https://${SITE_ADDRESS:-localhost}/api/auth/google/callback
+    restart: unless-stopped
+
+  database:
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

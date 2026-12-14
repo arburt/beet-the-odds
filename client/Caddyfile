@@ -1,0 +1,30 @@
+# Caddy's settings for production. Used by the "production" stage of the Dockerfile.
+#
+# SITE_ADDRESS comes from the environment (see compose.prod.yaml), e.g. beettheodds.com.
+# Caddy gets and renews a free HTTPS certificate for it from Let's Encrypt by itself.
+# When it's not set, "localhost" is used, and Caddy makes its own local certificate instead
+# (browsers will warn about it, which is fine for trying production out on your own PC).
+
+{$SITE_ADDRESS:localhost} {
+	# Compress responses (zstd for newer browsers, gzip for the rest).
+	encode zstd gzip
+
+	# API requests go to Express, like Vite's proxy does during development.
+	handle /api/* {
+		reverse_proxy server:3000
+	}
+
+	# Everything else is the Vue app.
+	handle {
+		root * /srv
+
+		# Vite puts a fingerprint in these file names (index-4f9a1c.js), so a changed file
+		# always gets a new name. That makes it safe for browsers to keep them for a year.
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+		# A page like /listings/12 isn't a real file. Send index.html instead,
+		# and Vue Router shows the right page.
+		try_files {path} /index.html
+		file_server
+	}
+}
