@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.ts';
 import { getUserId, requireAuth, requireDonor, requireRecipient } from '../auth.ts';
-import { idParamSchema, listingSchema } from '../validation.ts';
+import { idParamSchema, listingFiltersSchema, listingSchema } from '../validation.ts';
 import { MAX_PHOTOS_PER_LISTING, deletePhotoFile, receivePhoto } from '../photos.ts';
 import type { NextFunction, Request, Response } from 'express';
 
@@ -33,10 +33,79 @@ const LISTING_COLUMNS = `
 // JOIN adds the matching user row to each listing, so we can show the donor's name.
 const LISTING_FROM = 'FROM listings l JOIN users u ON u.id = l.user_id';
 
-// GET /api/listings - every listing nobody has claimed yet, newest first
+// GET /api/listings - listings anyone can still claim, with optional filters from the URL.
+// Newest first, or nearest first when searching near a ZIP code.
 router.get('/', async (req, res) => {
+  const parsed = listingFiltersSchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid filters', fields: z.flattenError(parsed.error).fieldErrors });
+    return;
+  }
+  const filters = parsed.data;
+
+  // We build the query from pieces, because which filters are used changes each time.
+  // Only our own fixed SQL text goes into these strings. Anything the user typed goes
+  // into params and reaches the query as $1, $2, ..., so it can never change the SQL itself.
+  const conditions = ['l.claimed_at IS NULL', 'l.pickup_until >= CURRENT_DATE'];
+  const params: unknown[] = [];
+
+  // Adds a value to params and returns its placeholder. The first value becomes "$1", and so on.
+  function addParam(value: unknown): string {
+    params.push(value);
+    return `$${params.length}`;
+  }
+
+  if (filters.category) {
+    conditions.push(`l.category = ${addParam(filters.category)}`);
+  }
+
+  if (filters.condition) {
+    conditions.push(`l.condition = ${addParam(filters.condition)}`);
+  }
+
+  if (filters.q) {
+    const pattern = addParam(`%${filters.q}%`);
+    conditions.push(`(l.title ILIKE ${pattern} OR l.description ILIKE ${pattern})`);
+  }
+
+  if (filters.noCold) {
+    conditions.push('l.needs_cold = false');
+  }
+
+  // Distance search. Without one, these stay empty and the order is newest first.
+  let distanceColumn = '';
+  let distanceJoin = '';
+  let orderBy = 'l.created_at DESC';
+
+  if (filters.near) {
+    const origin = await db.query<{ latitude: number; longitude: number }>(
+      'SELECT latitude, longitude FROM zip_codes WHERE zip = $1',
+      [filters.near]
+    );
+    if (origin.rowCount === 0) {
+      res.status(400).json({ error: 'Invalid filters', fields: { near: ["We don't recognize that ZIP code"] } });
+      return;
+    }
+
+    // Each listing's location is the center of its ZIP code.
+    const { latitude, longitude } = origin.rows[0];
+    const distance = `miles_between(${addParam(latitude)}, ${addParam(longitude)}, z.latitude, z.longitude)`;
+    distanceJoin = 'JOIN zip_codes z ON z.zip = l.zip';
+    // round() gives a "numeric", which pg sends as text, so ::float makes it a number again.
+    distanceColumn = `, round(${distance}::numeric, 1)::float AS "distanceMiles"`;
+    orderBy = '"distanceMiles"';
+
+    if (filters.maxMiles) {
+      conditions.push(`${distance} <= ${addParam(filters.maxMiles)}`);
+    }
+  }
+
   const result = await db.query(
-    `SELECT ${LISTING_COLUMNS} ${LISTING_FROM} WHERE l.claimed_at IS NULL ORDER BY l.created_at DESC`
+    `SELECT ${LISTING_COLUMNS}${distanceColumn}
+     ${LISTING_FROM} ${distanceJoin}
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY ${orderBy}`,
+    params
   );
   res.json(result.rows);
 });

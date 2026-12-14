@@ -118,6 +118,25 @@ export const listingSchema = z
     path: ['pickupUntil'],
   });
 
+// Search filters for the listings page, read from the URL, like
+// /api/listings?category=produce&near=55057&maxMiles=25
+// Everything in a URL arrives as text, hence z.coerce and z.stringbool.
+// Every filter is optional: leaving one out means "don't filter by this".
+export const listingFiltersSchema = z
+  .object({
+    q: z.string().trim().max(100).optional(),
+    category: z.enum(CATEGORIES, 'Choose a category').optional(),
+    condition: z.enum(CONDITIONS, 'Choose a condition').optional(),
+    // z.stringbool() turns "true" / "false" (and "1" / "0") into a real boolean.
+    noCold: z.stringbool().optional(),
+    near: z.string().trim().regex(/^[0-9]{5}$/, 'Enter a 5-digit ZIP code').optional(),
+    maxMiles: z.coerce.number('Enter a number of miles').positive('Must be more than 0').max(500).optional(),
+  })
+  .refine((filters) => filters.maxMiles === undefined || filters.near !== undefined, {
+    message: 'Enter a ZIP code to search by distance',
+    path: ['near'],
+  });
+
 // TypeScript types created from the schemas, so the two can never disagree.
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

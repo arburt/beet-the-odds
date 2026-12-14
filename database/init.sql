@@ -70,3 +70,27 @@ CREATE TABLE listing_photos (
   filename    TEXT NOT NULL UNIQUE,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- The center point of every US ZIP code area, for "within X miles" searches.
+-- From the US Census Bureau's 2024 Gazetteer files (public domain).
+CREATE TABLE zip_codes (
+  zip        TEXT PRIMARY KEY,
+  latitude   DOUBLE PRECISION NOT NULL,
+  longitude  DOUBLE PRECISION NOT NULL
+);
+
+-- compose.yaml mounts database/zip_codes.csv at this path. HEADER skips the first line.
+COPY zip_codes FROM '/data/zip_codes.csv' WITH (FORMAT csv, HEADER true);
+
+-- Distance in miles between two points, using the haversine formula.
+-- The Earth is curved, so we can't just use Pythagoras on latitude and longitude:
+-- haversine measures along the surface of a sphere (radius 3958.8 miles).
+-- IMMUTABLE tells PostgreSQL the same inputs always give the same answer.
+CREATE FUNCTION miles_between(lat1 DOUBLE PRECISION, lon1 DOUBLE PRECISION,
+                              lat2 DOUBLE PRECISION, lon2 DOUBLE PRECISION)
+RETURNS DOUBLE PRECISION
+LANGUAGE sql IMMUTABLE
+RETURN 2 * 3958.8 * asin(sqrt(
+  sin(radians(lat2 - lat1) / 2) ^ 2
+  + cos(radians(lat1)) * cos(radians(lat2)) * sin(radians(lon2 - lon1) / 2) ^ 2
+));

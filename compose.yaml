@@ -67,6 +67,8 @@ services:
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       # Demo users and listings. Runs after init.sql, because files run in alphabetical order.
       - ./database/seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+      # ZIP code locations, loaded by init.sql. Kept outside initdb.d, which only runs scripts.
+      - ./database/zip_codes.csv:/data/zip_codes.csv:ro
 
 volumes:
   database-data:
