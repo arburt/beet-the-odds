@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { z } from 'zod';
-import { db } from '../db.ts';
-import { requireAuth } from '../auth.ts';
-import { changePasswordSchema, changeUsernameSchema, profileSchema } from '../validation.ts';
+import { db, isUniqueViolation } from '../db.ts';
+import { hashPassword, requireAuth } from '../auth.ts';
+import { changePasswordSchema, changeUsernameSchema, parseOr400, profileSchema } from '../validation.ts';
 
 const router = Router();
 
@@ -29,15 +28,10 @@ router.get('/', async (req, res) => {
 
 // PUT /api/profile - save the profile form
 router.put('/', async (req, res) => {
-  const result = profileSchema.safeParse(req.body);
-  if (!result.success) {
-    res.status(400).json({
-      error: 'Please fix the highlighted fields',
-      fields: z.flattenError(result.error).fieldErrors,
-    });
+  const profile = parseOr400(profileSchema, req.body, res);
+  if (!profile) {
     return;
   }
-  const profile = result.data;
 
   const updated = await db.query(
     `UPDATE users
@@ -64,23 +58,21 @@ router.put('/', async (req, res) => {
 
 // PUT /api/profile/username - change the username
 router.put('/username', async (req, res) => {
-  const result = changeUsernameSchema.safeParse(req.body);
-  if (!result.success) {
-    res.status(400).json({ error: 'Invalid input', fields: z.flattenError(result.error).fieldErrors });
+  const input = parseOr400(changeUsernameSchema, req.body, res);
+  if (!input) {
     return;
   }
 
   try {
     const updated = await db.query<{ username: string }>(
       'UPDATE users SET username = $1 WHERE id = $2 RETURNING username',
-      [result.data.username, res.locals.userId]
+      [input.username, res.locals.userId]
     );
     res.json(updated.rows[0]);
   } catch (error) {
     // The username column is UNIQUE, so the database refuses a name someone else has.
-    // 23505 is PostgreSQL's code for "unique rule broken". Any other error is a real
-    // problem, so we throw it again and Express sends a 500.
-    if ((error as { code?: string }).code === '23505') {
+    // Any other error is a real problem, so we throw it again and Express sends a 500.
+    if (isUniqueViolation(error)) {
       res.status(409).json({ error: 'That username is taken', fields: { username: ['That username is taken'] } });
       return;
     }
@@ -90,12 +82,8 @@ router.put('/username', async (req, res) => {
 
 // PUT /api/profile/password - change (or, for Google-only accounts, set) the password
 router.put('/password', async (req, res) => {
-  const result = changePasswordSchema.safeParse(req.body);
-  if (!result.success) {
-    res.status(400).json({
-      error: 'Invalid input',
-      fields: z.flattenError(result.error).fieldErrors,
-    });
+  const input = parseOr400(changePasswordSchema, req.body, res);
+  if (!input) {
     return;
   }
 
@@ -105,7 +93,7 @@ router.put('/password', async (req, res) => {
   );
   const passwordHash = userResult.rows[0]?.password_hash;
 
-  const { newPassword, currentPassword } = result.data;
+  const { newPassword, currentPassword } = input;
 
   const passwordMatches = passwordHash && (await bcrypt.compare(currentPassword ?? '', passwordHash));
 
@@ -117,7 +105,7 @@ router.put('/password', async (req, res) => {
   }
 
   // Saving a change to an existing row:
-  const newHash = await bcrypt.hash(newPassword, 12);
+  const newHash = await hashPassword(newPassword);
   await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, res.locals.userId]);
 
   // Sending success with no content:

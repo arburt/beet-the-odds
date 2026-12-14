@@ -1,10 +1,8 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { z } from 'zod';
 import { db } from '../db.ts';
-import { clearAuthCookie, requireAuth, setAuthCookie } from '../auth.ts';
-import { loginSchema, registerSchema } from '../validation.ts';
-import { userInfo } from 'node:os';
+import { clearAuthCookie, hashPassword, requireAuth, setAuthCookie } from '../auth.ts';
+import { loginSchema, parseOr400, registerSchema, type AccountType } from '../validation.ts';
 
 const router = Router();
 
@@ -12,21 +10,17 @@ const router = Router();
 interface PublicUser {
   id: number;
   username: string;
-  accountType: 'donor' | 'recipient';
+  accountType: AccountType;
 }
 
 // POST /api/auth/register - create an account and log in
 router.post('/register', async (req, res) => {
-  // 1. Check the input. safeParse returns a result instead of throwing an error.
-  const result = registerSchema.safeParse(req.body);
-  if (!result.success) {
-    res.status(400).json({
-      error: 'Please fix the highlighted fields',
-      fields: z.flattenError(result.error).fieldErrors,
-    });
+  // 1. Check the input. parseOr400 has already answered if it's not valid.
+  const input = parseOr400(registerSchema, req.body, res);
+  if (!input) {
     return;
   }
-  const { username, password, accountType } = result.data;
+  const { username, password, accountType } = input;
 
   // 2. Make sure the username isn't taken.
   const existing = await db.query('SELECT id FROM users WHERE username = $1', [username]);
@@ -35,8 +29,8 @@ router.post('/register', async (req, res) => {
     return;
   }
 
-  // 3. Hash the password. The 12 controls how slow (and hard to crack) the hash is.
-  const passwordHash = await bcrypt.hash(password, 12);
+  // 3. Hash the password.
+  const passwordHash = await hashPassword(password);
 
   // 4. Save the user. RETURNING sends back the new row's values.
   const inserted = await db.query<PublicUser>(
@@ -54,14 +48,11 @@ router.post('/register', async (req, res) => {
 
 // POST /api/auth/login - log in to an existing account
 router.post('/login', async (req, res) => {
-  const result = loginSchema.safeParse(req.body);
-  if (!result.success) {
-    res.status(400).json({
-      error: 'Invalid input',
-    });
+  const input = parseOr400(loginSchema, req.body, res);
+  if (!input) {
     return;
   }
-  const { username, password } = result.data;
+  const { username, password } = input;
 
   const existing = await db.query<PublicUser & { password_hash: string | null }>(
     'SELECT id, username, account_type AS "accountType", password_hash FROM users WHERE username = $1',
@@ -79,12 +70,10 @@ router.post('/login', async (req, res) => {
     return;
   }
 
+  // Send everything except the hash. "...rest" collects the properties not named before it.
+  const { password_hash: _hash, ...publicUser } = user;
   setAuthCookie(res, user.id);
-  res.status(200).json({
-    id: user.id,
-    username: user.username,
-    accountType: user.accountType,
-  });
+  res.status(200).json(publicUser);
 });
 
 // POST /api/auth/logout - log out

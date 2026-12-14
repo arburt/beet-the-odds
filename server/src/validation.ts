@@ -1,4 +1,40 @@
+import type { Response } from 'express';
 import { z } from 'zod';
+
+// The two kinds of account. "as const" keeps the exact strings instead of widening them to
+// string[], so the type below can be built from this list: written once, used everywhere.
+export const ACCOUNT_TYPES = ['donor', 'recipient'] as const;
+// typeof ACCOUNT_TYPES[number] means "the type of any item in the list": 'donor' | 'recipient'.
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+// A "type guard": its return type, "value is AccountType", tells TypeScript that wherever
+// this returns true, value really is an AccountType. Handy for values we didn't validate
+// with Zod, like a cookie.
+export function isAccountType(value: unknown): value is AccountType {
+  return ACCOUNT_TYPES.includes(value as AccountType);
+}
+
+// Checks input (a request body, query, ...) against a schema.
+// Passes: returns the checked, cleaned-up data, fully typed.
+// Fails: sends a 400 listing each field's problems, and returns null.
+// A route then only needs:
+//   const listing = parseOr400(listingSchema, req.body, res);
+//   if (!listing) return;
+//
+// <T extends z.ZodType> makes this "generic": T is whichever schema is passed in, and
+// z.infer<T> is the type of data that schema produces. So passing listingSchema gives back
+// a ListingInput, and passing profileSchema gives back a ProfileInput.
+export function parseOr400<T extends z.ZodType>(schema: T, input: unknown, res: Response): z.infer<T> | null {
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    res.status(400).json({
+      error: 'Please fix the highlighted fields',
+      fields: z.flattenError(result.error).fieldErrors,
+    });
+    return null;
+  }
+  return result.data;
+}
 
 // Used when creating an account and when changing a password.
 const newPassword = z
@@ -28,7 +64,7 @@ const username = z
 export const registerSchema = z.object({
   username,
   password: newPassword,
-  accountType: z.enum(['donor', 'recipient']),
+  accountType: z.enum(ACCOUNT_TYPES),
 });
 
 // Logging in only needs both fields filled in. Repeating the account rules here

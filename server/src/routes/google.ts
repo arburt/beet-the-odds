@@ -2,9 +2,10 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../db.ts';
-import { setAuthCookie } from '../auth.ts';
+import { COOKIE_DEFAULTS, setAuthCookie } from '../auth.ts';
 import { requireEnv } from '../env.ts';
 import { usernameBaseFromEmail } from '../username.ts';
+import { isAccountType } from '../validation.ts';
 
 const router = Router();
 
@@ -18,13 +19,15 @@ const GOOGLE_USER_INFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 
 // Short-lived cookies that remember things during the trip to Google and back.
 const TEMPORARY_COOKIE = {
-  httpOnly: true,
-  sameSite: 'lax' as const,
-  secure: process.env.NODE_ENV === 'production',
+  ...COOKIE_DEFAULTS,
   maxAge: 10 * 60 * 1000, // 10 minutes
 };
 
-// What we need from Google's answer. Zod checks it, since it's outside data too.
+// What we need from Google's answers. Zod checks them, since they're outside data too.
+const googleTokenSchema = z.object({
+  access_token: z.string(),
+});
+
 const googleUserSchema = z.object({
   sub: z.string(), // Google's permanent ID for this person
   email: z.email(),
@@ -41,7 +44,7 @@ router.get('/', (req, res) => {
 
   // The register page sends the chosen account type, in case this is a new user.
   const accountType = req.query.accountType;
-  if (accountType === 'donor' || accountType === 'recipient') {
+  if (isAccountType(accountType)) {
     res.cookie('oauth_account_type', accountType, TEMPORARY_COOKIE);
   } else {
     res.clearCookie('oauth_account_type');
@@ -95,7 +98,8 @@ router.get('/callback', async (req, res) => {
   }
 
   // A new person. We need to know their account type, which only the register page sends.
-  if (accountType !== 'donor' && accountType !== 'recipient') {
+  // isAccountType also tells TypeScript that below this, accountType is 'donor' | 'recipient'.
+  if (!isAccountType(accountType)) {
     res.redirect('/register?error=google-new-account');
     return;
   }
@@ -134,10 +138,13 @@ async function getGoogleUser(code: string): Promise<GoogleUser | null> {
   if (!tokenResponse.ok) {
     return null;
   }
-  const tokens = await tokenResponse.json();
+  const tokens = googleTokenSchema.safeParse(await tokenResponse.json());
+  if (!tokens.success) {
+    return null;
+  }
 
   const userResponse = await fetch(GOOGLE_USER_INFO_URL, {
-    headers: { Authorization: `Bearer ${tokens.access_token}` },
+    headers: { Authorization: `Bearer ${tokens.data.access_token}` },
   });
   if (!userResponse.ok) {
     return null;

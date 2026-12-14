@@ -1,13 +1,69 @@
 import { Router } from 'express';
-import { z } from 'zod';
+import type { NextFunction, Request, Response } from 'express';
 import { db } from '../db.ts';
 import { getUserId, requireAuth, requireDonor, requireRecipient } from '../auth.ts';
-import { idParamSchema, listingFiltersSchema, listingSchema } from '../validation.ts';
+import { idParamSchema, listingFiltersSchema, listingSchema, parseOr400, type ListingInput } from '../validation.ts';
 import { MAX_PHOTOS_PER_LISTING, deletePhotoFile, receivePhoto } from '../photos.ts';
-import { geocodeAddress } from '../geocode.ts';
-import type { NextFunction, Request, Response } from 'express';
+import { geocodeAddress, type Coordinates } from '../geocode.ts';
 
 const router = Router();
+
+// Runs before every route in this file whose path has :id in it (/:id, /:id/claim, ...),
+// so the ID is checked in one place instead of in every route.
+// value is the text from the URL, like "42" or "abc".
+//   A valid ID: store the number in res.locals.listingId, then let the route run.
+//   Anything else: no listing can have that ID, so answer 404 right here.
+router.param('id', (req, res, next, value: string) => {
+  const id = idParamSchema.safeParse(value);
+  if (!id.success) {
+    res.status(404).json({ error: 'Listing not found' });
+    return; // no next(): the route never runs
+  }
+  res.locals.listingId = id.data;
+  next();
+});
+
+// One listing, as LISTING_COLUMNS below returns it. (The client has a matching Listing type.)
+interface ListingRow {
+  id: number;
+  userId: number;
+  donorName: string | null;
+  title: string;
+  description: string | null;
+  // ListingInput['category'] means "whatever type the category field has in ListingInput".
+  category: ListingInput['category'];
+  condition: ListingInput['condition'];
+  pounds: number;
+  pickupFrom: string;
+  pickupUntil: string;
+  bestBefore: string | null;
+  needsCold: boolean;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  // pg turns TIMESTAMPTZ columns into JavaScript Date objects.
+  createdAt: Date;
+  claimedBy: number | null;
+  claimedAt: Date | null;
+  pickedUpAt: Date | null;
+  latitude: number | null;
+  longitude: number | null;
+  exactLocation: boolean;
+  status: 'available' | 'claimed' | 'picked_up';
+  coverPhoto: string | null;
+  // Only when searching near a ZIP code. "?" means the property may be missing.
+  distanceMiles?: number;
+}
+
+// The contact details one person sees about the other once food is claimed.
+// Profile fields are optional, so any of these can be null.
+interface Contact {
+  name: string | null;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+}
 
 // The columns every listing response includes, shared by the routes below.
 // "l" and "u" are short names for the two tables, set in LISTING_FROM.
@@ -48,12 +104,10 @@ const LISTING_FROM = `FROM listings l
 // GET /api/listings - listings anyone can still claim, with optional filters from the URL.
 // Newest first, or nearest first when searching near a ZIP code.
 router.get('/', async (req, res) => {
-  const parsed = listingFiltersSchema.safeParse(req.query);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid filters', fields: z.flattenError(parsed.error).fieldErrors });
+  const filters = parseOr400(listingFiltersSchema, req.query, res);
+  if (!filters) {
     return;
   }
-  const filters = parsed.data;
 
   // We build the query from pieces, because which filters are used changes each time.
   // Only our own fixed SQL text goes into these strings. Anything the user typed goes
@@ -94,7 +148,7 @@ router.get('/', async (req, res) => {
       [filters.near]
     );
     if (origin.rowCount === 0) {
-      res.status(400).json({ error: 'Invalid filters', fields: { near: ["We don't recognize that ZIP code"] } });
+      res.status(400).json({ error: 'Please fix the highlighted fields', fields: { near: ["We don't recognize that ZIP code"] } });
       return;
     }
 
@@ -112,7 +166,7 @@ router.get('/', async (req, res) => {
     }
   }
 
-  const result = await db.query(
+  const result = await db.query<ListingRow>(
     `SELECT ${LISTING_COLUMNS}${distanceColumn}
      ${LISTING_FROM}
      WHERE ${conditions.join(' AND ')}
@@ -125,7 +179,7 @@ router.get('/', async (req, res) => {
 // GET /api/listings/mine - the logged-in donor's own listings.
 // This must come before /:id, or Express would treat "mine" as an ID.
 router.get('/mine', requireAuth, async (req, res) => {
-  const result = await db.query(
+  const result = await db.query<ListingRow>(
     `SELECT ${LISTING_COLUMNS} ${LISTING_FROM} WHERE l.user_id = $1 ORDER BY l.created_at DESC`,
     [res.locals.userId]
   );
@@ -135,17 +189,16 @@ router.get('/mine', requireAuth, async (req, res) => {
 // GET /api/listings/claimed - the listings the logged-in recipient has claimed, newest claim first.
 // Like /mine, this must come before /:id.
 router.get('/claimed', requireAuth, async (req, res) => {
-  const result = await db.query(
+  const result = await db.query<ListingRow>(
     `SELECT ${LISTING_COLUMNS} ${LISTING_FROM} WHERE l.claimed_by = $1 ORDER BY l.claimed_at DESC`,
     [res.locals.userId]
   );
   res.json(result.rows);
 });
 
-// The contact details one person sees about the other once food is claimed.
-// Profile fields are optional, so any of these can be null.
-async function getContact(userId: number) {
-  const result = await db.query(
+// The contact details of one user (see Contact above), or null if there's no such user.
+async function getContact(userId: number): Promise<Contact | null> {
+  const result = await db.query<Contact>(
     `SELECT entity_name AS "name", contact_name AS "contactName", email, phone
      FROM users WHERE id = $1`,
     [userId]
@@ -155,13 +208,9 @@ async function getContact(userId: number) {
 
 // GET /api/listings/:id - one listing
 router.get('/:id', async (req, res) => {
-  const id = idParamSchema.safeParse(req.params.id);
-  if (!id.success) {
-    res.status(404).json({ error: 'Listing not found' });
-    return;
-  }
-
-  const result = await db.query(`SELECT ${LISTING_COLUMNS} ${LISTING_FROM} WHERE l.id = $1`, [id.data]);
+  const result = await db.query<ListingRow>(`SELECT ${LISTING_COLUMNS} ${LISTING_FROM} WHERE l.id = $1`, [
+    res.locals.listingId,
+  ]);
   const listing = result.rows[0];
 
   if (!listing) {
@@ -172,7 +221,7 @@ router.get('/:id', async (req, res) => {
   // A listing can have several photos, so they come from a second query.
   const photos = await db.query<{ id: number; filename: string }>(
     'SELECT id, filename FROM listing_photos WHERE listing_id = $1 ORDER BY id',
-    [id.data]
+    [res.locals.listingId]
   );
 
   // Contact details go only to the two people involved in a claim:
@@ -189,15 +238,35 @@ router.get('/:id', async (req, res) => {
   res.json({ ...listing, photos: photos.rows, contact });
 });
 
+// A listing's 15 values, in the column order the INSERT and UPDATE below both use.
+function listingValues(listing: ListingInput, location: Coordinates | null) {
+  return [
+    listing.title,
+    listing.description,
+    listing.category,
+    listing.condition,
+    listing.pounds,
+    listing.pickupFrom,
+    listing.pickupUntil,
+    listing.bestBefore,
+    listing.needsCold,
+    listing.address,
+    listing.city,
+    listing.state,
+    listing.zip,
+    // ?. gives undefined if location is null, and ?? turns that into null for the database.
+    location?.latitude ?? null,
+    location?.longitude ?? null,
+  ];
+}
+
 // POST /api/listings - create a listing (donors only)
 // Middleware runs in order: first requireAuth, then requireDonor, then this function.
 router.post('/', requireAuth, requireDonor, async (req, res) => {
-  const result = listingSchema.safeParse(req.body);
-  if (!result.success) {
-    res.status(400).json({ error: 'Invalid input', fields: z.flattenError(result.error).fieldErrors });
+  const listing = parseOr400(listingSchema, req.body, res);
+  if (!listing) {
     return;
   }
-  const listing = result.data;
 
   // Look up the address once, now. null means it wasn't found (the ZIP code's center is used).
   const location = await geocodeAddress(listing);
@@ -208,43 +277,18 @@ router.post('/', requireAuth, requireDonor, async (req, res) => {
        latitude, longitude)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
      RETURNING id`,
-    [
-      res.locals.userId,
-      listing.title,
-      listing.description,
-      listing.category,
-      listing.condition,
-      listing.pounds,
-      listing.pickupFrom,
-      listing.pickupUntil,
-      listing.bestBefore,
-      listing.needsCold,
-      listing.address,
-      listing.city,
-      listing.state,
-      listing.zip,
-      // ?. gives undefined if location is null, and ?? turns that into null for the database.
-      location?.latitude ?? null,
-      location?.longitude ?? null,
-    ]
+    // "..." spreads the 15 values out into this list, after the user ID.
+    [res.locals.userId, ...listingValues(listing, location)]
   );
   res.status(201).json(created.rows[0]);
 });
 
 // PUT /api/listings/:id - edit a listing (its owner only)
 router.put('/:id', requireAuth, async (req, res) => {
-  const id = idParamSchema.safeParse(req.params.id);
-  if (!id.success) {
-    res.status(404).json({ error: 'Listing not found' });
+  const listing = parseOr400(listingSchema, req.body, res);
+  if (!listing) {
     return;
   }
-
-  const result = listingSchema.safeParse(req.body);
-  if (!result.success) {
-    res.status(400).json({ error: 'Invalid input', fields: z.flattenError(result.error).fieldErrors });
-    return;
-  }
-  const listing = result.data;
 
   // Look the address up again, in case it changed.
   const location = await geocodeAddress(listing);
@@ -259,25 +303,7 @@ router.put('/:id', requireAuth, async (req, res) => {
        latitude = $14, longitude = $15
      WHERE id = $16 AND user_id = $17
      RETURNING id`,
-    [
-      listing.title,
-      listing.description,
-      listing.category,
-      listing.condition,
-      listing.pounds,
-      listing.pickupFrom,
-      listing.pickupUntil,
-      listing.bestBefore,
-      listing.needsCold,
-      listing.address,
-      listing.city,
-      listing.state,
-      listing.zip,
-      location?.latitude ?? null,
-      location?.longitude ?? null,
-      id.data,
-      res.locals.userId,
-    ]
+    [...listingValues(listing, location), res.locals.listingId, res.locals.userId]
   );
 
   if (updated.rowCount === 0) {
@@ -289,22 +315,16 @@ router.put('/:id', requireAuth, async (req, res) => {
 
 // DELETE /api/listings/:id - delete a listing (its owner only)
 router.delete('/:id', requireAuth, async (req, res) => {
-  const id = idParamSchema.safeParse(req.params.id);
-  if (!id.success) {
-    res.status(404).json({ error: 'Listing not found' });
-    return;
-  }
-
   // Find this listing's photo files first. Deleting the listing also deletes the photo rows
   // (ON DELETE CASCADE), and then we'd no longer know which files to remove.
   const photos = await db.query<{ filename: string }>(
     `SELECT p.filename FROM listing_photos p JOIN listings l ON l.id = p.listing_id
      WHERE l.id = $1 AND l.user_id = $2`,
-    [id.data, res.locals.userId]
+    [res.locals.listingId, res.locals.userId]
   );
 
   const result = await db.query('DELETE FROM listings WHERE id = $1 AND user_id = $2', [
-    id.data,
+    res.locals.listingId,
     res.locals.userId,
   ]);
 
@@ -320,16 +340,10 @@ router.delete('/:id', requireAuth, async (req, res) => {
 });
 
 // Middleware for the photo routes: only lets the listing's owner through.
-// On success, the route can read the listing's ID from res.locals.listingId.
+// router.param('id') has already checked the ID and stored it in res.locals.listingId.
 async function requireListingOwner(req: Request, res: Response, next: NextFunction) {
-  const id = idParamSchema.safeParse(req.params.id);
-  if (!id.success) {
-    res.status(404).json({ error: 'Listing not found' });
-    return;
-  }
-
   const result = await db.query('SELECT id FROM listings WHERE id = $1 AND user_id = $2', [
-    id.data,
+    res.locals.listingId,
     res.locals.userId,
   ]);
   if (result.rowCount === 0) {
@@ -337,7 +351,6 @@ async function requireListingOwner(req: Request, res: Response, next: NextFuncti
     return;
   }
 
-  res.locals.listingId = id.data;
   next();
 }
 
@@ -408,12 +421,6 @@ router.delete('/:id/photos/:photoId', requireAuth, requireListingOwner, async (r
 
 // POST /api/listings/:id/claim - claim a listing (recipients only)
 router.post('/:id/claim', requireAuth, requireRecipient, async (req, res) => {
-  const id = idParamSchema.safeParse(req.params.id);
-  if (!id.success) {
-    res.status(404).json({ error: 'Listing not found' });
-    return;
-  }
-
   // The check and the change happen in ONE statement: "claim it, but only if nobody has".
   // If two people click Claim at the same moment, the database runs one UPDATE first;
   // the second then finds claimed_at already set, changes nothing, and gets the 409 below.
@@ -421,12 +428,12 @@ router.post('/:id/claim', requireAuth, requireRecipient, async (req, res) => {
     `UPDATE listings SET claimed_by = $1, claimed_at = now()
      WHERE id = $2 AND claimed_at IS NULL
      RETURNING id`,
-    [res.locals.userId, id.data]
+    [res.locals.userId, res.locals.listingId]
   );
 
   if (claimed.rowCount === 0) {
     // Nothing changed. Either the listing doesn't exist, or someone claimed it first.
-    const exists = await db.query('SELECT id FROM listings WHERE id = $1', [id.data]);
+    const exists = await db.query('SELECT id FROM listings WHERE id = $1', [res.locals.listingId]);
     if (exists.rowCount === 0) {
       res.status(404).json({ error: 'Listing not found' });
     } else {
@@ -440,16 +447,10 @@ router.post('/:id/claim', requireAuth, requireRecipient, async (req, res) => {
 
 // DELETE /api/listings/:id/claim - cancel a claim, so the listing is available again.
 router.delete('/:id/claim', requireAuth, async (req, res) => {
-  const id = idParamSchema.safeParse(req.params.id);
-  if (!id.success) {
-    res.status(404).json({ error: 'Listing not found' });
-    return;
-  }
-
   const updated = await db.query(
     `UPDATE listings SET claimed_by = NULL, claimed_at = NULL
     WHERE id = $1 AND (claimed_by = $2 OR user_id = $2) AND claimed_at IS NOT NULL AND picked_up_at IS NULL`,
-    [id.data, res.locals.userId]
+    [res.locals.listingId, res.locals.userId]
   );
 
   if (updated.rowCount === 0) {
@@ -461,18 +462,12 @@ router.delete('/:id/claim', requireAuth, async (req, res) => {
 
 // POST /api/listings/:id/pickup - mark claimed food as picked up (the donor only)
 router.post('/:id/pickup', requireAuth, async (req, res) => {
-  const id = idParamSchema.safeParse(req.params.id);
-  if (!id.success) {
-    res.status(404).json({ error: 'Listing not found' });
-    return;
-  }
-
   // Only the owner, only once it's claimed, and only once.
   const updated = await db.query(
     `UPDATE listings SET picked_up_at = now()
      WHERE id = $1 AND user_id = $2 AND claimed_at IS NOT NULL AND picked_up_at IS NULL
      RETURNING id`,
-    [id.data, res.locals.userId]
+    [res.locals.listingId, res.locals.userId]
   );
 
   if (updated.rowCount === 0) {
