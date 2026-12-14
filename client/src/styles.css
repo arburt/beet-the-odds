@@ -62,6 +62,13 @@
   box-sizing: border-box;
 }
 
+/* Always keep room for the scrollbar. Otherwise, when a page becomes short enough
+   to need no scrollbar (like a search with no results), the page gets wider and
+   everything centered jumps sideways. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--color-background);
