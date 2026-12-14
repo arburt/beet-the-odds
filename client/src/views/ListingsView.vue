@@ -213,14 +213,15 @@ onBeforeUnmount(() => {
 
     <button v-if="hasFilters" type="button" class="link-button" @click="clearFilters">Clear</button>
   </div>
-  <FieldError :messages="fieldErrors.near" />
-
   <p v-if="isFirstLoad">Loading...</p>
   <p v-else-if="errorMessage" class="form-error">{{ errorMessage }}</p>
 
   <template v-else>
     <div class="results-heading">
-      <p class="summary">
+      <!-- A filter the server didn't accept (like an unknown ZIP code) takes the
+           place of the counts, so nothing below the filter bar moves. -->
+      <FieldError v-if="fieldErrors.near" :messages="fieldErrors.near" class="summary" />
+      <p v-else class="summary">
         {{ listings.length }} {{ listings.length === 1 ? 'listing' : 'listings' }} · {{ totalPounds }} pounds of food
       </p>
       <!-- aria-pressed tells screen readers which of the two buttons is switched on. -->
@@ -230,7 +231,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <p v-if="listings.length === 0">
+    <p v-if="listings.length === 0 && !fieldErrors.near">
       {{ hasFilters ? 'Nothing matches these filters. Try widening your search.' : 'No food is available right now.' }}
     </p>
 
