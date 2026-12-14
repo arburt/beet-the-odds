@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { CATEGORY_LABELS, CONDITION_LABELS, formatDate, photoUrl, type Listing } from '../listings';
 
@@ -7,11 +7,11 @@ const route = useRoute();
 const router = useRouter();
 
 const listings = ref<Listing[]>([]);
-const isLoading = ref(true);
+const isFirstLoad = ref(true);
 const errorMessage = ref('');
 const fieldErrors = ref<Record<string, string[]>>({});
 
-// The filter form. Everything is text except the checkbox, because that's what
+// The filter bar. Everything is text except the checkbox, because that's what
 // the inputs give us. An empty value means "don't filter by this".
 interface Filters {
   q: string;
@@ -41,7 +41,10 @@ function filtersFromUrl(): Filters {
 
 const filters = ref<Filters>(filtersFromUrl());
 
-// True when any filter is in the URL, so we can offer "Clear filters".
+// A ZIP code only counts once all 5 digits are typed, so half-typed ones aren't sent.
+const hasFullZip = computed(() => /^[0-9]{5}$/.test(filters.value.near.trim()));
+
+// True when any filter is in the URL, so we can offer "Clear".
 const hasFilters = computed(() => Object.keys(route.query).length > 0);
 
 const totalPounds = computed(() => {
@@ -52,10 +55,8 @@ const totalPounds = computed(() => {
   return total;
 });
 
-// The Search button doesn't load anything itself. It only changes the URL;
-// the watch() below notices and loads. So Back/Forward, refreshing the page,
-// and shared links all show the same results as clicking Search.
-function applyFilters() {
+// Turns the filter bar into URL query values. Empty filters are left out, so URLs stay short.
+function queryFromFilters(): Record<string, string> {
   const query: Record<string, string> = {};
   const { q, category, condition, noCold, near, maxMiles } = filters.value;
 
@@ -63,23 +64,43 @@ function applyFilters() {
   if (category) query.category = category;
   if (condition) query.condition = condition;
   if (noCold) query.noCold = 'true';
-  if (near.trim()) {
+  if (hasFullZip.value) {
     query.near = near.trim();
     // Miles only mean something with a ZIP code to measure from.
     if (maxMiles) query.maxMiles = maxMiles;
   }
-
-  router.push({ query });
+  return query;
 }
+
+// Filters apply as you use them. Typing would send a request per letter, so we
+// "debounce": wait until there's been a short pause, then search once.
+// Each change cancels the previous timer and starts a new one.
+const DEBOUNCE_MS = 250;
+let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch(
+  filters,
+  () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      // replace (not push) so the Back button doesn't step through every keystroke.
+      router.replace({ query: queryFromFilters() });
+    }, DEBOUNCE_MS);
+  },
+  { deep: true } // deep: also notice changes inside the object, like filters.q
+);
 
 function clearFilters() {
-  router.push({ query: {} });
+  filters.value = { q: '', category: '', condition: '', noCold: false, near: '', maxMiles: '' };
 }
 
+// Answers can arrive out of order: a slow answer for "app" could land after
+// the answer for "apples" and overwrite it. Each load takes a number, and only
+// the newest one is allowed to update the page.
+let latestLoad = 0;
+
 async function loadListings() {
-  isLoading.value = true;
-  errorMessage.value = '';
-  fieldErrors.value = {};
+  const thisLoad = ++latestLoad;
 
   // Send the URL's filters on to the server: /listings?category=dairy -> /api/listings?category=dairy
   const params = new URLSearchParams();
@@ -90,93 +111,107 @@ async function loadListings() {
   try {
     const response = await fetch(`/api/listings?${params}`);
     const data = await response.json();
+    if (thisLoad !== latestLoad) {
+      return; // a newer search has started, so this answer is out of date
+    }
+
     if (response.status === 400) {
       listings.value = [];
       fieldErrors.value = data.fields ?? {};
-      errorMessage.value = 'Please check the filters.';
+      errorMessage.value = '';
       return;
     }
     if (!response.ok) {
       throw new Error('The server returned an error.');
     }
     listings.value = data;
+    fieldErrors.value = {};
+    errorMessage.value = '';
   } catch {
-    errorMessage.value = 'Could not load listings.';
+    if (thisLoad === latestLoad) {
+      errorMessage.value = 'Could not load listings.';
+    }
   } finally {
-    isLoading.value = false;
+    if (thisLoad === latestLoad) {
+      isFirstLoad.value = false;
+    }
   }
 }
 
-// Whenever the URL's filters change (Search, Clear, Back, Forward), refill the form and reload.
+// Whenever the URL's filters change, reload. This also covers arriving from a
+// bookmark or a link, in which case the bar is filled in from the URL too.
 watch(
   () => route.query,
   () => {
-    filters.value = filtersFromUrl();
+    const fromUrl = filtersFromUrl();
+    // Only refill the bar if the URL says something different from it (a link, Back, Forward).
+    // Otherwise we'd wipe out a half-typed ZIP code, which isn't in the URL yet.
+    if (JSON.stringify(queryFromFilters()) !== JSON.stringify(route.query)) {
+      filters.value = fromUrl;
+    }
     loadListings();
   }
 );
 
 onMounted(loadListings);
+onBeforeUnmount(() => {
+  clearTimeout(debounceTimer);
+});
 </script>
 
 <template>
   <h1>Available food</h1>
 
-  <form class="card form filters" @submit.prevent="applyFilters">
-    <label class="search">
-      Search
-      <input v-model="filters.q" type="search" maxlength="100" placeholder="Apples, bread, cooler..." />
-    </label>
+  <!-- No visible labels, to keep the bar compact. aria-label gives each control
+       a name for screen readers, and the placeholders and "Any ..." options show sighted users. -->
+  <div class="filter-bar card" role="search">
+    <input
+      v-model="filters.q"
+      type="search"
+      class="search"
+      maxlength="100"
+      placeholder="Search food..."
+      aria-label="Search listings"
+    />
 
-    <div class="form-row">
-      <label>
-        Category
-        <select v-model="filters.category">
-          <option value="">Any category</option>
-          <option v-for="(label, value) in CATEGORY_LABELS" :key="value" :value="value">{{ label }}</option>
-        </select>
-      </label>
-      <label>
-        Condition
-        <select v-model="filters.condition">
-          <option value="">Any condition</option>
-          <option v-for="(label, value) in CONDITION_LABELS" :key="value" :value="value">{{ label }}</option>
-        </select>
-      </label>
-    </div>
+    <select v-model="filters.category" aria-label="Category">
+      <option value="">Any category</option>
+      <option v-for="(label, value) in CATEGORY_LABELS" :key="value" :value="value">{{ label }}</option>
+    </select>
 
-    <div class="form-row">
-      <label class="short">
-        Near ZIP
-        <input v-model="filters.near" inputmode="numeric" maxlength="5" placeholder="55057" />
-      </label>
-      <label>
-        Distance
-        <select v-model="filters.maxMiles" :disabled="!filters.near.trim()">
-          <option value="">Any distance</option>
-          <option value="10">Within 10 miles</option>
-          <option value="25">Within 25 miles</option>
-          <option value="50">Within 50 miles</option>
-          <option value="100">Within 100 miles</option>
-        </select>
-      </label>
-    </div>
-    <p v-if="fieldErrors.near" class="field-error">{{ fieldErrors.near[0] }}</p>
+    <select v-model="filters.condition" aria-label="Condition">
+      <option value="">Any condition</option>
+      <option v-for="(label, value) in CONDITION_LABELS" :key="value" :value="value">{{ label }}</option>
+    </select>
 
-    <label class="choice">
+    <input
+      v-model="filters.near"
+      class="zip"
+      inputmode="numeric"
+      maxlength="5"
+      placeholder="ZIP code"
+      aria-label="ZIP code"
+    />
+
+    <select v-model="filters.maxMiles" :disabled="!hasFullZip" aria-label="Distance">
+      <option value="">Any distance</option>
+      <option value="10">10 miles</option>
+      <option value="25">25 miles</option>
+      <option value="50">50 miles</option>
+      <option value="100">100 miles</option>
+      <option value="250">250 miles</option>
+    </select>
+
+    <label class="no-cold">
       <input v-model="filters.noCold" type="checkbox" />
-      Only food that doesn't need cold transport
+      No cold transport
     </label>
 
-    <div class="filter-actions">
-      <button type="submit" class="button">Search</button>
-      <button v-if="hasFilters" type="button" class="button button-secondary" @click="clearFilters">
-        Clear filters
-      </button>
-    </div>
-  </form>
+    <button v-if="hasFilters" type="button" class="link-button" @click="clearFilters">Clear</button>
+  </div>
+  <p v-if="fieldErrors.near" class="field-error">{{ fieldErrors.near[0] }}</p>
 
-  <p v-if="isLoading">Loading...</p>
+  <p v-if="isFirstLoad">Loading...</p>
   <p v-else-if="errorMessage" class="form-error">{{ errorMessage }}</p>
 
   <template v-else>
@@ -212,15 +247,52 @@ onMounted(loadListings);
 </template>
 
 <style scoped>
-/* The shared .form styles (styles.css) do the layout. This form is a bit wider. */
-.filters {
-  max-width: 650px;
-  margin-bottom: 1rem;
+/* One row of controls that wraps onto more lines on narrow screens. */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem;
 }
 
-.filter-actions {
+/* Smaller than the form fields elsewhere, so the whole bar fits on one line. */
+.filter-bar input,
+.filter-bar select {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.filter-bar select {
+  padding-right: 2rem; /* room for the chevron */
+  background-position: right 0.7rem center;
+}
+
+/* The search box takes whatever space is left over. */
+.search {
+  flex: 1 1 180px;
+}
+
+.zip {
+  width: 6.5rem;
+}
+
+.no-cold {
   display: flex;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-size: 0.9rem;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .summary {
