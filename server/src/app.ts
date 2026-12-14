@@ -3,6 +3,8 @@ import cookieParser from 'cookie-parser';
 import authRouter from './routes/auth.ts';
 import googleRouter from './routes/google.ts';
 import listingsRouter from './routes/listings.ts';
+import claimsRouter from './routes/claims.ts';
+import listingPhotosRouter from './routes/listingPhotos.ts';
 import profileRouter from './routes/profile.ts';
 import { DEMO_PHOTO_DIR, UPLOAD_DIR } from './photos.ts';
 import { errorHandler, notFound } from './errors.ts';
@@ -34,6 +36,11 @@ app.use('/api/photos', express.static(UPLOAD_DIR, photoOptions), express.static(
 
 app.use('/api/auth/google', googleRouter);
 app.use('/api/auth', authRouter);
+// Three routers share /api/listings. Express tries them in this order, and moves on to the
+// next when one has no matching route. Claims come first: GET /claimed would otherwise
+// match listings.ts's GET /:id, which would answer 404 for the "ID" claimed.
+app.use('/api/listings', claimsRouter);
+app.use('/api/listings', listingPhotosRouter);
 app.use('/api/listings', listingsRouter);
 app.use('/api/profile', profileRouter);
 

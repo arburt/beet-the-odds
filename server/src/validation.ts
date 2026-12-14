@@ -1,4 +1,4 @@
-import type { Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 
 // The two kinds of account. "as const" keeps the exact strings instead of widening them to
@@ -132,6 +132,22 @@ export const changePasswordSchema = z.object({
 // The number in URLs like /api/listings/42. Turns the text "42" into the number 42,
 // and rejects things like "abc" before they reach the database.
 export const idParamSchema = z.coerce.number().int().positive();
+
+// For router.param('id', checkListingId) in the listing routers. Express runs it before
+// every route of that router whose path has :id in it (/:id, /:id/claim, ...), so the ID
+// is checked in one place instead of in every route.
+// value is the text from the URL, like "42" or "abc".
+//   A valid ID: store the number in res.locals.listingId, then let the route run.
+//   Anything else: no listing can have that ID, so answer 404 right here.
+export function checkListingId(req: Request, res: Response, next: NextFunction, value: string) {
+  const id = idParamSchema.safeParse(value);
+  if (!id.success) {
+    res.status(404).json({ error: 'Listing not found' });
+    return; // no next(): the route never runs
+  }
+  res.locals.listingId = id.data;
+  next();
+}
 
 // A date from <input type="date">, which always looks like 2026-12-31.
 const dateText = z.iso.date('Enter a date');
