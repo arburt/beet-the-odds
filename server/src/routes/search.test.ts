@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import request from 'supertest';
 import { app } from '../app.ts';
+import { db } from '../db.ts';
 // This is the fake from test-setup.ts, not the real lookup.
 import { geocodeAddress } from '../geocode.ts';
 import { createTestUser, finishTests, testListing, type TestUser } from '../test-helpers.ts';
@@ -43,8 +44,10 @@ beforeAll(async () => {
     city: 'Northfield',
     zip: '55057',
   });
-  // A ZIP code that isn't in our ZIP table, so it has no location.
-  ids.unknownZip = await post({ title: `Search mystery ${stamp}`, city: 'Nowhere', zip: '00000' });
+  // A listing with no known location. Saving one with an unknown ZIP is refused now,
+  // but listings saved before that rule can still have one, so we make one directly.
+  ids.unknownZip = await post({ title: `Search mystery ${stamp}`, city: 'Nowhere' });
+  await db.query("UPDATE listings SET zip = '00000', latitude = NULL, longitude = NULL WHERE id = $1", [ids.unknownZip]);
 });
 
 afterAll(finishTests);
@@ -156,6 +159,12 @@ describe('distance', () => {
     const response = await request(app).get('/api/listings?near=00000');
     expect(response.status).toBe(400);
     expect(response.body.fields).toHaveProperty('near');
+  });
+
+  test('refuses to save a listing with a ZIP code we do not know', async () => {
+    const response = await donor.post('/api/listings').send(testListing({ zip: '00000' }));
+    expect(response.status).toBe(400);
+    expect(response.body.fields.zip).toEqual(["We don't recognize that ZIP code"]);
   });
 
   test('needs a ZIP code to search by miles', async () => {

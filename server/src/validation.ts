@@ -14,6 +14,9 @@ export function isAccountType(value: unknown): value is AccountType {
   return ACCOUNT_TYPES.includes(value as AccountType);
 }
 
+// The summary message every "fix these fields" 400 sends.
+const FIX_FIELDS = 'Please fix the highlighted fields';
+
 // Checks input (a request body, query, ...) against a schema.
 // Passes: returns the checked, cleaned-up data, fully typed.
 // Fails: sends a 400 listing each field's problems, and returns null.
@@ -27,13 +30,16 @@ export function isAccountType(value: unknown): value is AccountType {
 export function parseOr400<T extends z.ZodType>(schema: T, input: unknown, res: Response): z.infer<T> | null {
   const result = schema.safeParse(input);
   if (!result.success) {
-    res.status(400).json({
-      error: 'Please fix the highlighted fields',
-      fields: z.flattenError(result.error).fieldErrors,
-    });
+    res.status(400).json({ error: FIX_FIELDS, fields: z.flattenError(result.error).fieldErrors });
     return null;
   }
   return result.data;
+}
+
+// The 400 for one field's problem found after the schema check passed, like an unknown
+// ZIP code. Same shape as parseOr400's, so the form shows it under that field.
+export function sendFieldError(res: Response, field: string, message: string) {
+  res.status(400).json({ error: FIX_FIELDS, fields: { [field]: [message] } });
 }
 
 // Used when creating an account and when changing a password.

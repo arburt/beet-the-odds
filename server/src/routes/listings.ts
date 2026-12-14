@@ -4,6 +4,7 @@ import { getUserId, requireAuth, requireDonor } from '../auth.ts';
 import { checkListingId, listingFiltersSchema, listingSchema, parseOr400, type ListingInput } from '../validation.ts';
 import { deletePhotoFile } from '../photos.ts';
 import { geocodeAddress, type Coordinates } from '../geocode.ts';
+import { findZipOr400 } from '../zipCodes.ts';
 import { LISTING_COLUMNS, LISTING_FROM, LISTING_LATITUDE, LISTING_LONGITUDE, type ListingRow } from '../listingSql.ts';
 
 // Creating, reading, editing and deleting listings.
@@ -64,17 +65,13 @@ router.get('/', async (req, res) => {
   let orderBy = 'l.created_at DESC';
 
   if (filters.near) {
-    const origin = await db.query<{ latitude: number; longitude: number }>(
-      'SELECT latitude, longitude FROM zip_codes WHERE zip = $1',
-      [filters.near]
-    );
-    if (origin.rowCount === 0) {
-      res.status(400).json({ error: 'Please fix the highlighted fields', fields: { near: ["We don't recognize that ZIP code"] } });
+    const origin = await findZipOr400(filters.near, 'near', res);
+    if (!origin) {
       return;
     }
 
     // Measured from the center of the searched ZIP code to each listing's location.
-    const { latitude, longitude } = origin.rows[0];
+    const { latitude, longitude } = origin;
     const distance = `miles_between(${addParam(latitude)}, ${addParam(longitude)}, ${LISTING_LATITUDE}, ${LISTING_LONGITUDE})`;
     // Listings with no known location can't be measured, so leave them out.
     conditions.push(`${LISTING_LATITUDE} IS NOT NULL`);
@@ -175,7 +172,7 @@ function listingValues(listing: ListingInput, location: Coordinates | null) {
 // Middleware runs in order: first requireAuth, then requireDonor, then this function.
 router.post('/', requireAuth, requireDonor, async (req, res) => {
   const listing = parseOr400(listingSchema, req.body, res);
-  if (!listing) {
+  if (!listing || !(await findZipOr400(listing.zip, 'zip', res))) {
     return;
   }
 
@@ -197,7 +194,7 @@ router.post('/', requireAuth, requireDonor, async (req, res) => {
 // PUT /api/listings/:id - edit a listing (its owner only)
 router.put('/:id', requireAuth, async (req, res) => {
   const listing = parseOr400(listingSchema, req.body, res);
-  if (!listing) {
+  if (!listing || !(await findZipOr400(listing.zip, 'zip', res))) {
     return;
   }
 

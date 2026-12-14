@@ -10,6 +10,7 @@ import {
   type AccountType,
   type ProfileInput,
 } from '../validation.ts';
+import { findZipOr400 } from '../zipCodes.ts';
 
 const router = Router();
 
@@ -46,6 +47,10 @@ router.get('/', async (req, res) => {
 router.put('/', async (req, res) => {
   const profile = parseOr400(profileSchema, req.body, res);
   if (!profile) {
+    return;
+  }
+  // The ZIP is optional on a profile (null when left blank), so only check one that was typed.
+  if (profile.zip !== null && !(await findZipOr400(profile.zip, 'zip', res))) {
     return;
   }
 

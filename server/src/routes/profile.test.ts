@@ -61,6 +61,12 @@ describe('profile', () => {
     expect(response.body.fields).toHaveProperty('zip');
   });
 
+  test('rejects a ZIP code we do not know', async () => {
+    const response = await agent.put('/api/profile').send({ ...validProfile, zip: '00000' });
+    expect(response.status).toBe(400);
+    expect(response.body.fields.zip).toEqual(["We don't recognize that ZIP code"]);
+  });
+
   test('rejects a website link that could run code', async () => {
     const response = await agent
       .put('/api/profile')
