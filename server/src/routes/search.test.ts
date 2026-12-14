@@ -1,7 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import request from 'supertest';
 import { app } from '../app.ts';
 import { db } from '../db.ts';
+// This is the fake from test-setup.ts, not the real lookup.
+import { geocodeAddress } from '../geocode.ts';
 
 // One donor posts four listings that differ in exactly the ways we filter by.
 // Other listings (like the demo ones) are in the database too, so the tests only
@@ -137,10 +139,31 @@ describe('distance', () => {
     expect(found).not.toContain(ids.unknownZip);
   });
 
+  test('uses the looked-up address location when there is one', async () => {
+    // Make the fake geocoder "find" the next address, a mile or so from Northfield's center.
+    vi.mocked(geocodeAddress).mockResolvedValueOnce({ latitude: 44.45, longitude: -93.16 });
+    const created = await donor
+      .post('/api/listings')
+      .send({ ...baseListing, title: `Search exact ${stamp}`, city: 'Northfield', zip: '55057' });
+
+    const listing = await request(app).get(`/api/listings/${created.body.id}`);
+    expect(listing.body.latitude).toBe(44.45);
+    expect(listing.body.longitude).toBe(-93.16);
+    expect(listing.body.exactLocation).toBe(true);
+
+    // Distance is measured to the real location too, so it's no longer exactly 0.
+    const response = await request(app).get('/api/listings?near=55057');
+    const found = response.body.find((item: { id: number }) => item.id === created.body.id);
+    expect(found.distanceMiles).toBeGreaterThan(0);
+    expect(found.distanceMiles).toBeLessThan(5);
+  });
+
   test("sends each listing's map location, or null if its ZIP code is unknown", async () => {
     const known = await request(app).get(`/api/listings/${ids.northfield}`);
     expect(known.body.latitude).toBeCloseTo(44.47, 1);
     expect(known.body.longitude).toBeCloseTo(-93.18, 1);
+    // The fake geocoder found nothing, so this is the ZIP code's center.
+    expect(known.body.exactLocation).toBe(false);
 
     const unknown = await request(app).get(`/api/listings/${ids.unknownZip}`);
     expect(unknown.body.latitude).toBeNull();

@@ -47,6 +47,10 @@ CREATE TABLE listings (
   city          TEXT NOT NULL,
   state         TEXT NOT NULL,
   zip           TEXT NOT NULL,
+  -- The pickup address's location, looked up once when the listing is saved.
+  -- Empty if the lookup failed; the server then uses the ZIP code's center instead.
+  latitude      DOUBLE PRECISION,
+  longitude     DOUBLE PRECISION,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
 
   -- Claims. A listing is claimed whole, by one recipient at a time.

@@ -190,6 +190,19 @@ JOIN listings l ON l.title = demo.title
 -- Only match demo donors' listings, in case a real user posts one with the same title.
 JOIN users u ON u.id = l.user_id AND u.username LIKE 'demo\_%';
 
+-- Demo listing locations, looked up once with the US Census Geocoder and saved here,
+-- so setting up a fresh database never calls the service. The other demo donors use
+-- made-up street names the geocoder can't find, so their listings fall back to their
+-- ZIP code's center (which shows that fallback working).
+UPDATE listings l
+SET latitude = demo.latitude, longitude = demo.longitude
+FROM (VALUES
+  ('demo_goldencrust', 44.167334483274, -94.002558177739),
+  ('demo_willowcreek', 44.007288569047, -93.226095294025)
+) AS demo (username, latitude, longitude)
+JOIN users u ON u.username = demo.username
+WHERE l.user_id = u.id;
+
 -- Demo claims: some listings claimed by the demo recipients, and two already picked up.
 -- claimed_days_ago / picked_up_days_ago set the dates; NULL means "not picked up yet".
 UPDATE listings l

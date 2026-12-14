@@ -4,6 +4,7 @@ import { db } from '../db.ts';
 import { getUserId, requireAuth, requireDonor, requireRecipient } from '../auth.ts';
 import { idParamSchema, listingFiltersSchema, listingSchema } from '../validation.ts';
 import { MAX_PHOTOS_PER_LISTING, deletePhotoFile, receivePhoto } from '../photos.ts';
+import { geocodeAddress } from '../geocode.ts';
 import type { NextFunction, Request, Response } from 'express';
 
 const router = Router();
@@ -12,6 +13,11 @@ const router = Router();
 // "l" and "u" are short names for the two tables, set in LISTING_FROM.
 // ::text sends dates as plain "2026-12-31" text. Without it, the pg library turns
 // them into JavaScript Date objects at midnight, which can shift by a day in some time zones.
+// Where a listing is: its own looked-up location if it has one, or else its ZIP code's
+// center. COALESCE gives the first of its values that isn't null.
+const LISTING_LATITUDE = 'COALESCE(l.latitude, lz.latitude)';
+const LISTING_LONGITUDE = 'COALESCE(l.longitude, lz.longitude)';
+
 const LISTING_COLUMNS = `
   l.id, l.user_id AS "userId", u.entity_name AS "donorName",
   l.title, l.description, l.category, l.condition, l.pounds,
@@ -19,7 +25,8 @@ const LISTING_COLUMNS = `
   l.best_before::text AS "bestBefore", l.needs_cold AS "needsCold",
   l.address, l.city, l.state, l.zip, l.created_at AS "createdAt",
   l.claimed_by AS "claimedBy", l.claimed_at AS "claimedAt", l.picked_up_at AS "pickedUpAt",
-  lz.latitude, lz.longitude,
+  ${LISTING_LATITUDE} AS latitude, ${LISTING_LONGITUDE} AS longitude,
+  l.latitude IS NOT NULL AS "exactLocation",
   CASE
     WHEN l.picked_up_at IS NOT NULL THEN 'picked_up'
     WHEN l.claimed_at IS NOT NULL THEN 'claimed'
@@ -77,9 +84,8 @@ router.get('/', async (req, res) => {
     conditions.push('l.needs_cold = false');
   }
 
-  // Distance search. Without one, these stay empty and the order is newest first.
+  // Distance search. Without one, this stays empty and the order is newest first.
   let distanceColumn = '';
-  let distanceJoin = '';
   let orderBy = 'l.created_at DESC';
 
   if (filters.near) {
@@ -92,10 +98,11 @@ router.get('/', async (req, res) => {
       return;
     }
 
-    // Each listing's location is the center of its ZIP code.
+    // Measured from the center of the searched ZIP code to each listing's location.
     const { latitude, longitude } = origin.rows[0];
-    const distance = `miles_between(${addParam(latitude)}, ${addParam(longitude)}, z.latitude, z.longitude)`;
-    distanceJoin = 'JOIN zip_codes z ON z.zip = l.zip';
+    const distance = `miles_between(${addParam(latitude)}, ${addParam(longitude)}, ${LISTING_LATITUDE}, ${LISTING_LONGITUDE})`;
+    // Listings with no known location can't be measured, so leave them out.
+    conditions.push(`${LISTING_LATITUDE} IS NOT NULL`);
     // round() gives a "numeric", which pg sends as text, so ::float makes it a number again.
     distanceColumn = `, round(${distance}::numeric, 1)::float AS "distanceMiles"`;
     orderBy = '"distanceMiles"';
@@ -107,7 +114,7 @@ router.get('/', async (req, res) => {
 
   const result = await db.query(
     `SELECT ${LISTING_COLUMNS}${distanceColumn}
-     ${LISTING_FROM} ${distanceJoin}
+     ${LISTING_FROM}
      WHERE ${conditions.join(' AND ')}
      ORDER BY ${orderBy}`,
     params
@@ -192,10 +199,14 @@ router.post('/', requireAuth, requireDonor, async (req, res) => {
   }
   const listing = result.data;
 
+  // Look up the address once, now. null means it wasn't found (the ZIP code's center is used).
+  const location = await geocodeAddress(listing);
+
   const created = await db.query<{ id: number }>(
     `INSERT INTO listings (user_id, title, description, category, condition, pounds,
-       pickup_from, pickup_until, best_before, needs_cold, address, city, state, zip)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       pickup_from, pickup_until, best_before, needs_cold, address, city, state, zip,
+       latitude, longitude)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
      RETURNING id`,
     [
       res.locals.userId,
@@ -212,6 +223,9 @@ router.post('/', requireAuth, requireDonor, async (req, res) => {
       listing.city,
       listing.state,
       listing.zip,
+      // ?. gives undefined if location is null, and ?? turns that into null for the database.
+      location?.latitude ?? null,
+      location?.longitude ?? null,
     ]
   );
   res.status(201).json(created.rows[0]);
@@ -232,14 +246,18 @@ router.put('/:id', requireAuth, async (req, res) => {
   }
   const listing = result.data;
 
-  // "AND user_id = $15" means the row only changes if this user owns it.
+  // Look the address up again, in case it changed.
+  const location = await geocodeAddress(listing);
+
+  // "AND user_id = $17" means the row only changes if this user owns it.
   // If they don't own it (or it doesn't exist), no rows change and we send 404.
   const updated = await db.query<{ id: number }>(
     `UPDATE listings SET
        title = $1, description = $2, category = $3, condition = $4, pounds = $5,
        pickup_from = $6, pickup_until = $7, best_before = $8, needs_cold = $9,
-       address = $10, city = $11, state = $12, zip = $13
-     WHERE id = $14 AND user_id = $15
+       address = $10, city = $11, state = $12, zip = $13,
+       latitude = $14, longitude = $15
+     WHERE id = $16 AND user_id = $17
      RETURNING id`,
     [
       listing.title,
@@ -255,6 +273,8 @@ router.put('/:id', requireAuth, async (req, res) => {
       listing.city,
       listing.state,
       listing.zip,
+      location?.latitude ?? null,
+      location?.longitude ?? null,
       id.data,
       res.locals.userId,
     ]

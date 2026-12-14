@@ -238,7 +238,7 @@ onMounted(loadListing);
     <!-- Only if we know where its ZIP code is. -->
     <template v-if="listing.latitude !== null">
       <ListingsMap :listings="[listing]" :show-popups="false" class="small-map" />
-      <p class="hint">The pin marks the ZIP code area, not the exact address.</p>
+      <p v-if="!listing.exactLocation" class="hint">We couldn't find this exact address, so the pin marks its ZIP code area.</p>
     </template>
 
     <p v-if="listing.description" class="description">{{ listing.description }}</p>

@@ -1,7 +1,7 @@
 import type { Listing } from './listings';
 
-// One pin on the map. Listings are placed at their ZIP code's center, so every
-// listing in the same ZIP code lands on exactly the same spot. Instead of stacking
+// One pin on the map. Listings at the same address (or, when an address couldn't be
+// found, in the same ZIP code) land on exactly the same spot. Instead of stacking
 // pins on top of each other (where only the top one could be clicked), each spot
 // gets one pin that holds all of its listings.
 export interface Pin {
