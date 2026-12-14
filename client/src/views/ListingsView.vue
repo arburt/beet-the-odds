@@ -316,7 +316,9 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  /* The same space above and below, so this row sits centered between
+     the filter bar and the results. */
+  margin: 1.25rem 0;
 }
 
 /* Two buttons joined into one control. The pressed one is filled in. */
@@ -362,7 +364,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 1rem;
-  margin-top: 1rem;
+  margin: 0; /* the heading row above already provides the space */
   padding: 0;
   list-style: none;
 }

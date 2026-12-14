@@ -172,114 +172,120 @@ onMounted(loadProfile);
   <p v-if="isLoading">Loading...</p>
 
   <template v-else>
-    <form class="card form profile-form" @submit.prevent="saveProfile">
-      <h2>{{ accountType === 'donor' ? 'Farm or business details' : 'Organization details' }}</h2>
-      <p class="hint">Every field is optional. Fill in what you'd like others to see.</p>
+    <!-- Two columns on wide screens: your details on the left, account settings
+         on the right. On narrow screens the right column drops below (see the CSS). -->
+    <div class="profile-layout">
+      <form class="card form profile-form" @submit.prevent="saveProfile">
+        <h2>{{ accountType === 'donor' ? 'Farm or business details' : 'Organization details' }}</h2>
+        <p class="hint">Every field is optional. Fill in what you'd like others to see.</p>
 
-      <label>
-        {{ accountType === 'donor' ? 'Farm or business name' : 'Organization name' }}
-        <input name="entityName" v-model="form.entityName" maxlength="100" />
-      </label>
-      <p v-if="fieldErrors.entityName" class="field-error">{{ fieldErrors.entityName[0] }}</p>
-
-      <label>
-        Contact name
-        <input name="contactName" v-model="form.contactName" autocomplete="name" maxlength="100" />
-      </label>
-      <p v-if="fieldErrors.contactName" class="field-error">{{ fieldErrors.contactName[0] }}</p>
-
-      <div class="form-row">
         <label>
-          Email
-          <input name="email" v-model="form.email" type="email" autocomplete="email" />
+          {{ accountType === 'donor' ? 'Farm or business name' : 'Organization name' }}
+          <input name="entityName" v-model="form.entityName" maxlength="100" />
         </label>
+        <p v-if="fieldErrors.entityName" class="field-error">{{ fieldErrors.entityName[0] }}</p>
+
         <label>
-          Phone
-          <input name="phone" v-model="form.phone" type="tel" autocomplete="tel" />
+          Contact name
+          <input name="contactName" v-model="form.contactName" autocomplete="name" maxlength="100" />
         </label>
+        <p v-if="fieldErrors.contactName" class="field-error">{{ fieldErrors.contactName[0] }}</p>
+
+        <div class="form-row">
+          <label>
+            Email
+            <input name="email" v-model="form.email" type="email" autocomplete="email" />
+          </label>
+          <label>
+            Phone
+            <input name="phone" v-model="form.phone" type="tel" autocomplete="tel" />
+          </label>
+        </div>
+        <p v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email[0] }}</p>
+        <p v-if="fieldErrors.phone" class="field-error">{{ fieldErrors.phone[0] }}</p>
+
+        <label>
+          Street address
+          <input name="address" v-model="form.address" autocomplete="street-address" maxlength="200" />
+        </label>
+        <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
+
+        <div class="form-row">
+          <label>
+            City
+            <input name="city" v-model="form.city" autocomplete="address-level2" maxlength="100" />
+          </label>
+          <label class="short">
+            State
+            <input name="state" v-model="form.state" autocomplete="address-level1" maxlength="2" placeholder="MN" />
+          </label>
+          <label class="short">
+            ZIP
+            <input name="zip" v-model="form.zip" autocomplete="postal-code" inputmode="numeric" maxlength="5" />
+          </label>
+        </div>
+        <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
+        <p v-if="fieldErrors.state" class="field-error">{{ fieldErrors.state[0] }}</p>
+        <p v-if="fieldErrors.zip" class="field-error">{{ fieldErrors.zip[0] }}</p>
+
+        <label>
+          Website
+          <input name="website" v-model="form.website" type="url" placeholder="https://" />
+        </label>
+        <p v-if="fieldErrors.website" class="field-error">{{ fieldErrors.website[0] }}</p>
+
+        <label>
+          About
+          <textarea name="bio" v-model="form.bio" rows="4" maxlength="1000"></textarea>
+        </label>
+        <p v-if="fieldErrors.bio" class="field-error">{{ fieldErrors.bio[0] }}</p>
+
+        <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
+        <p v-if="successMessage" class="form-success">{{ successMessage }}</p>
+
+        <button class="button" type="submit" :disabled="isSaving">
+          {{ isSaving ? 'Saving...' : 'Save profile' }}
+        </button>
+      </form>
+
+      <div class="account-forms">
+        <form class="card form username-form" @submit.prevent="changeUsername">
+          <h2>Username</h2>
+          <label>
+            Username
+            <input name="newUsername" v-model="newUsername" autocomplete="username" required minlength="3" maxlength="30" />
+          </label>
+          <p class="hint">Letters, numbers, and underscores. You'll log in with this name.</p>
+
+          <p v-if="usernameError" class="form-error">{{ usernameError }}</p>
+          <p v-if="usernameMessage" class="form-success">{{ usernameMessage }}</p>
+
+          <button class="button" type="submit">Change username</button>
+        </form>
+
+        <form class="card form" @submit.prevent="changePassword">
+          <h2>{{ hasPassword ? 'Change password' : 'Set a password' }}</h2>
+          <p v-if="!hasPassword" class="hint">
+            You sign in with Google. Setting a password lets you log in with your username too.
+          </p>
+
+          <label v-if="hasPassword">
+            Current password
+            <input name="currentPassword" v-model="currentPassword" type="password" autocomplete="current-password" required />
+          </label>
+
+          <label>
+            New password
+            <input name="newPassword" v-model="newPassword" type="password" autocomplete="new-password" minlength="8" required />
+          </label>
+
+          <p v-if="passwordError" class="form-error">{{ passwordError }}</p>
+          <p v-if="passwordMessage" class="form-success">{{ passwordMessage }}</p>
+
+          <button class="button" type="submit">{{ hasPassword ? 'Change password' : 'Set password' }}</button>
+        </form>
       </div>
-      <p v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email[0] }}</p>
-      <p v-if="fieldErrors.phone" class="field-error">{{ fieldErrors.phone[0] }}</p>
-
-      <label>
-        Street address
-        <input name="address" v-model="form.address" autocomplete="street-address" maxlength="200" />
-      </label>
-      <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
-
-      <div class="form-row">
-        <label>
-          City
-          <input name="city" v-model="form.city" autocomplete="address-level2" maxlength="100" />
-        </label>
-        <label class="short">
-          State
-          <input name="state" v-model="form.state" autocomplete="address-level1" maxlength="2" placeholder="MN" />
-        </label>
-        <label class="short">
-          ZIP
-          <input name="zip" v-model="form.zip" autocomplete="postal-code" inputmode="numeric" maxlength="5" />
-        </label>
-      </div>
-      <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
-      <p v-if="fieldErrors.state" class="field-error">{{ fieldErrors.state[0] }}</p>
-      <p v-if="fieldErrors.zip" class="field-error">{{ fieldErrors.zip[0] }}</p>
-
-      <label>
-        Website
-        <input name="website" v-model="form.website" type="url" placeholder="https://" />
-      </label>
-      <p v-if="fieldErrors.website" class="field-error">{{ fieldErrors.website[0] }}</p>
-
-      <label>
-        About
-        <textarea name="bio" v-model="form.bio" rows="4" maxlength="1000"></textarea>
-      </label>
-      <p v-if="fieldErrors.bio" class="field-error">{{ fieldErrors.bio[0] }}</p>
-
-      <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
-      <p v-if="successMessage" class="form-success">{{ successMessage }}</p>
-
-      <button class="button" type="submit" :disabled="isSaving">
-        {{ isSaving ? 'Saving...' : 'Save profile' }}
-      </button>
-    </form>
-
-    <form class="card form username-form" @submit.prevent="changeUsername">
-      <h2>Username</h2>
-      <label>
-        Username
-        <input name="newUsername" v-model="newUsername" autocomplete="username" required minlength="3" maxlength="30" />
-      </label>
-      <p class="hint">Letters, numbers, and underscores. You'll log in with this name.</p>
-
-      <p v-if="usernameError" class="form-error">{{ usernameError }}</p>
-      <p v-if="usernameMessage" class="form-success">{{ usernameMessage }}</p>
-
-      <button class="button" type="submit">Change username</button>
-    </form>
-
-    <form class="card form" @submit.prevent="changePassword">
-      <h2>{{ hasPassword ? 'Change password' : 'Set a password' }}</h2>
-      <p v-if="!hasPassword" class="hint">
-        You sign in with Google. Setting a password lets you log in with your username too.
-      </p>
-
-      <label v-if="hasPassword">
-        Current password
-        <input name="currentPassword" v-model="currentPassword" type="password" autocomplete="current-password" required />
-      </label>
-
-      <label>
-        New password
-        <input name="newPassword" v-model="newPassword" type="password" autocomplete="new-password" minlength="8" required />
-      </label>
-
-      <p v-if="passwordError" class="form-error">{{ passwordError }}</p>
-      <p v-if="passwordMessage" class="form-success">{{ passwordMessage }}</p>
-
-      <button class="button" type="submit">{{ hasPassword ? 'Change password' : 'Set password' }}</button>
-    </form>
+    </div>
   </template>
 </template>
 
@@ -290,18 +296,37 @@ onMounted(loadProfile);
   background: var(--color-surface);
 }
 
-.profile-form {
-  max-width: 600px;
-  margin-bottom: 1.5rem;
+/* minmax(0, ...) lets a column shrink below its content's natural width,
+   so long text wraps instead of pushing the layout wider. The details form
+   gets 3 parts of the width and the account forms 2. */
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1.5rem;
+  align-items: start; /* each column only as tall as its own content */
+}
+
+/* The shared .form style caps forms at 420px. Here the grid decides the widths. */
+.profile-layout .form {
+  max-width: none;
+}
+
+.account-forms {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* On narrow screens, one column: the account forms move below the details. */
+@media (max-width: 760px) {
+  .profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .form h2 {
   margin: 0;
   font-size: 1.3rem;
-}
-
-.username-form {
-  margin-bottom: 1.5rem;
 }
 
 .hint {
