@@ -14,6 +14,7 @@ import { apiRequest, errorText, fieldErrorsFrom } from '../api';
 import { fillForm, type FieldErrors } from '../forms';
 import FieldError from '../components/FieldError.vue';
 import PhotoPicker from '../components/PhotoPicker.vue';
+import { STATE_NAMES, type StateCode } from '../states';
 
 // The form's fields. The names match what the server expects.
 interface ListingForm {
@@ -30,7 +31,8 @@ interface ListingForm {
   needsCold: boolean;
   address: string;
   city: string;
-  state: string;
+  // The two-letter code ("MN"), or '' until one is chosen. The dropdown shows the names.
+  state: StateCode | '';
   zip: string;
 }
 
@@ -233,9 +235,13 @@ onMounted(loadForm);
         City
         <input name="city" v-model="form.city" autocomplete="address-level2" required maxlength="100" />
       </label>
-      <label class="short">
+      <label>
         State
-        <input name="state" v-model="form.state" autocomplete="address-level1" required maxlength="2" placeholder="MN" />
+        <!-- Shows names, but each option's value is the code, so "MN" is what's saved. -->
+        <select name="state" v-model="form.state" autocomplete="address-level1" required>
+          <option value="" disabled hidden>Choose one</option>
+          <option v-for="(name, code) in STATE_NAMES" :key="code" :value="code">{{ name }}</option>
+        </select>
       </label>
       <label class="short">
         ZIP

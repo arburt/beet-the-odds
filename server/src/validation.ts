@@ -74,16 +74,22 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Enter your password'),
 });
 
+// Two-letter codes for the US states, DC and Puerto Rico: the choices in the client's
+// state dropdown (client/src/states.ts, which also has their names).
+const STATE_CODES = [
+  'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA',
+  'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM',
+  'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'PR', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA',
+  'WA', 'WV', 'WI', 'WY',
+] as const;
+
 // Address rules, shared by profiles and listings.
 // The ... below copies these four fields into each schema.
 const addressFields = {
   address: z.string().trim().min(1, 'Enter a street address').max(200),
   city: z.string().trim().min(1, 'Enter a city').max(100),
-  state: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{2}$/, 'Use the two-letter state code, like MN'),
+  // Uppercased first, so "mn" is accepted as MN. .pipe hands the result to the next rule.
+  state: z.string().trim().toUpperCase().pipe(z.enum(STATE_CODES, 'Choose a state')),
   zip: z.string().trim().regex(/^[0-9]{5}$/, 'Enter a 5-digit ZIP code'),
 };
 

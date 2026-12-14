@@ -5,6 +5,7 @@ import { currentUser, type AccountType } from '../auth';
 import { apiRequest, errorText, fieldErrorsFrom } from '../api';
 import { fillForm, type FieldErrors } from '../forms';
 import FieldError from '../components/FieldError.vue';
+import { STATE_NAMES } from '../states';
 
 // The fields on the profile form. The names match what the server sends and expects.
 interface ProfileForm {
@@ -194,9 +195,14 @@ onMounted(loadProfile);
             City
             <input name="city" v-model="form.city" autocomplete="address-level2" maxlength="100" />
           </label>
-          <label class="short">
+          <label>
             State
-            <input name="state" v-model="form.state" autocomplete="address-level1" maxlength="2" placeholder="MN" />
+            <!-- Shows names, but each option's value is the code, so "MN" is what's saved.
+                 Every profile field is optional, so the empty choice stays pickable here. -->
+            <select name="state" v-model="form.state" autocomplete="address-level1">
+              <option value="">Not set</option>
+              <option v-for="(name, code) in STATE_NAMES" :key="code" :value="code">{{ name }}</option>
+            </select>
           </label>
           <label class="short">
             ZIP
