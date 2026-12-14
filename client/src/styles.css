@@ -264,3 +264,18 @@ select {
   color: var(--color-accent);
   font-weight: bold;
 }
+
+/* A two-column "label: value" list, like a listing's details and contact info. */
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1.25rem;
+}
+
+.details dt {
+  font-weight: bold;
+}
+
+.details dd {
+  margin: 0;
+}

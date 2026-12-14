@@ -2,16 +2,15 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { currentUser } from '../auth';
-import { ApiError, apiRequest, errorText } from '../api';
+import { ApiError, apiRequest } from '../api';
 import {
   CATEGORY_LABELS,
   CONDITION_LABELS,
-  STATUS_LABELS,
   formatDate,
-  formatTimestamp,
   photoUrl,
   type Listing,
 } from '../listings';
+import ClaimSection from '../components/ClaimSection.vue';
 import ListingsMap from '../components/ListingsMap.vue';
 import PhotoLightbox from '../components/PhotoLightbox.vue';
 
@@ -64,54 +63,6 @@ const lightbox = ref<InstanceType<typeof PhotoLightbox> | null>(null);
 // some photos didn't upload. Photos are added and removed on the form now.
 const hadPhotoError = route.query.photoError === '1';
 
-// Claims
-const isRecipient = computed(() => currentUser.value?.accountType === 'recipient');
-// The recipient who claimed this listing. (claimedBy is null when nobody has.)
-const isClaimer = computed(() => currentUser.value != null && currentUser.value.id === listing.value?.claimedBy);
-const claimError = ref('');
-const isWorking = ref(false);
-
-// True if the other person has filled in at least one contact field.
-const hasContactDetails = computed(() => {
-  const contact = listing.value?.contact;
-  return Boolean(contact && (contact.name || contact.contactName || contact.email || contact.phone));
-});
-
-// The claim buttons all work the same way: ask first (optionally), send the request,
-// then reload the listing so the page shows its new status and contact details.
-async function sendClaimRequest(method: 'POST' | 'DELETE', action: 'claim' | 'pickup', question?: string) {
-  if (!listing.value || (question && !confirm(question))) {
-    return;
-  }
-  claimError.value = '';
-  isWorking.value = true;
-
-  try {
-    await apiRequest(`/api/listings/${listing.value.id}/${action}`, { method });
-    await loadListing();
-  } catch (error) {
-    // e.g. "Someone has already claimed this listing"
-    claimError.value = errorText(error);
-  } finally {
-    isWorking.value = false;
-  }
-}
-
-function claimFood() {
-  sendClaimRequest('POST', 'claim');
-}
-
-function cancelClaim() {
-  const question = isOwner.value
-    ? 'Release this claim? The listing will be available to others again.'
-    : 'Cancel your claim? Someone else will be able to claim this food.';
-  sendClaimRequest('DELETE', 'claim', question);
-}
-
-function markPickedUp() {
-  sendClaimRequest('POST', 'pickup', 'Mark this food as picked up?');
-}
-
 onMounted(loadListing);
 </script>
 
@@ -138,7 +89,6 @@ onMounted(loadListing);
       The listing was saved, but some photo changes didn't go through.
       <RouterLink :to="`/listings/${listing.id}/edit`">Edit the listing</RouterLink> to try again.
     </p>
-
 
     <dl class="details">
       <dt>Weight</dt>
@@ -170,65 +120,7 @@ onMounted(loadListing);
 
     <p v-if="listing.description" class="description">{{ listing.description }}</p>
 
-    <section class="claim">
-      <p class="status">{{ STATUS_LABELS[listing.status] }}</p>
-
-      <!-- Available: recipients can claim it, and visitors are told how. -->
-      <template v-if="listing.status === 'available'">
-        <button v-if="isRecipient" type="button" class="button" :disabled="isWorking" @click="claimFood">
-          Claim this food
-        </button>
-        <p v-else-if="!currentUser" class="hint">
-          <RouterLink to="/login">Log in</RouterLink> as a food bank or nonprofit to claim this food.
-        </p>
-      </template>
-
-      <!-- Claimed or picked up: only the two people involved see the details. -->
-      <template v-else-if="isClaimer || isOwner">
-        <p v-if="listing.status === 'picked_up' && listing.pickedUpAt">
-          Picked up on {{ formatTimestamp(listing.pickedUpAt) }}.
-        </p>
-        <p v-else-if="isClaimer && listing.claimedAt">
-          You claimed this on {{ formatTimestamp(listing.claimedAt) }}. Contact the donor to arrange pickup.
-        </p>
-        <p v-else-if="listing.claimedAt">
-          Claimed on {{ formatTimestamp(listing.claimedAt) }}. Here's who is picking it up.
-        </p>
-
-        <h2>{{ isOwner ? 'Recipient' : 'Donor contact' }}</h2>
-        <dl v-if="listing.contact && hasContactDetails" class="details">
-          <template v-if="listing.contact.name">
-            <dt>{{ isOwner ? 'Organization' : 'Farm or business' }}</dt>
-            <dd>{{ listing.contact.name }}</dd>
-          </template>
-          <template v-if="listing.contact.contactName">
-            <dt>Contact</dt>
-            <dd>{{ listing.contact.contactName }}</dd>
-          </template>
-          <template v-if="listing.contact.email">
-            <dt>Email</dt>
-            <!-- mailto: and tel: links open the email app or phone dialer. -->
-            <dd><a :href="`mailto:${listing.contact.email}`">{{ listing.contact.email }}</a></dd>
-          </template>
-          <template v-if="listing.contact.phone">
-            <dt>Phone</dt>
-            <dd><a :href="`tel:${listing.contact.phone}`">{{ listing.contact.phone }}</a></dd>
-          </template>
-        </dl>
-        <p v-else class="hint">They haven't added contact details to their profile yet.</p>
-
-        <div v-if="listing.status === 'claimed'" class="claim-actions">
-          <button v-if="isOwner" type="button" class="button" :disabled="isWorking" @click="markPickedUp">
-            Mark as picked up
-          </button>
-          <button type="button" class="button button-secondary" :disabled="isWorking" @click="cancelClaim">
-            {{ isOwner ? 'Release claim' : 'Cancel my claim' }}
-          </button>
-        </div>
-      </template>
-
-      <p v-if="claimError" class="form-error">{{ claimError }}</p>
-    </section>
+    <ClaimSection :listing="listing" @changed="loadListing" />
 
     <div v-if="isOwner" class="owner-actions">
       <RouterLink :to="`/listings/${listing.id}/edit`" class="button">Edit</RouterLink>
@@ -259,21 +151,6 @@ onMounted(loadListing);
   color: var(--color-muted);
 }
 
-/* A two-column "label: value" list. */
-.details {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.5rem 1.25rem;
-}
-
-.details dt {
-  font-weight: bold;
-}
-
-.details dd {
-  margin: 0;
-}
-
 /* Keeps the line breaks people type in the description. */
 .description {
   white-space: pre-line;
@@ -285,7 +162,6 @@ onMounted(loadListing);
   gap: 0.5rem;
   margin: 1rem 0;
 }
-
 
 .photo {
   margin: 0;
@@ -316,24 +192,8 @@ onMounted(loadListing);
   margin-top: 1rem;
 }
 
-.owner-actions,
-.claim-actions {
+.owner-actions {
   display: flex;
   gap: 0.75rem;
-}
-
-/* A line above the claim section separates it from the listing details. */
-.claim {
-  margin: 1.5rem 0;
-  padding-top: 1rem;
-  border-top: 1px solid var(--color-border);
-}
-
-.claim h2 {
-  font-size: 1.1rem;
-}
-
-.status {
-  margin-top: 0;
 }
 </style>
