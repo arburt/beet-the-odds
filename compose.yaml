@@ -21,7 +21,8 @@ services:
     ports:
       - "3000:3000"
     # The pg library looks for these names automatically.
-    environment:
+    # "&server-env" names this block, so the test service below can reuse it with "*server-env".
+    environment: &server-env
       PGHOST: database
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
@@ -47,6 +48,19 @@ services:
         # When our packages change, rebuild the image.
         - action: rebuild
           path: ./server/package.json
+
+  # Runs every server test in a fresh container, then stops.
+  #   docker compose run --rm server-tests
+  # The "test" profile keeps it out of a normal "docker compose up".
+  # Building its image also runs the type check (see server/Dockerfile).
+  server-tests:
+    build: ./server
+    profiles: ["test"]
+    environment: *server-env
+    command: ["npm", "test"]
+    depends_on:
+      database:
+        condition: service_healthy
 
   database:
     image: postgres:18

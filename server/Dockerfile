@@ -12,6 +12,11 @@ RUN npm ci
 # Copy the rest of our code.
 COPY --chown=node:node . .
 
+# Check the types while building. If TypeScript finds an error, the build stops here,
+# so an image with a type error can never be made. (Node runs .ts files without
+# checking types, so without this, some mistakes would only show up as crashes.)
+RUN npm run typecheck
+
 # A folder for uploaded photos, owned by the "node" user so the server can write to it.
 # The volume in compose.yaml is mounted here, and starts with this folder's owner.
 RUN mkdir -p uploads && chown node:node uploads
