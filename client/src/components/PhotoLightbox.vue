@@ -67,8 +67,14 @@ defineExpose({ open });
 
     <button type="button" class="close" aria-label="Close" @click="close">✕</button>
     <template v-if="hasSeveral">
-      <button type="button" class="arrow previous" aria-label="Previous photo" @click="showPrevious">‹</button>
-      <button type="button" class="arrow next" aria-label="Next photo" @click="showNext">›</button>
+      <!-- SVG chevrons instead of the ‹ › characters: a character sits wherever its font puts it
+           (these sit low), but a drawing is centered exactly. Same viewBox as the theme icon. -->
+      <button type="button" class="arrow previous" aria-label="Previous photo" @click="showPrevious">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15.5 5 8.5 12 15.5 19" /></svg>
+      </button>
+      <button type="button" class="arrow next" aria-label="Next photo" @click="showNext">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="8.5 5 15.5 12 8.5 19" /></svg>
+      </button>
     </template>
   </dialog>
 </template>
@@ -112,6 +118,13 @@ defineExpose({ open });
 }
 
 .frame figcaption {
+  /* Pinned to the bottom of the screen instead of taking space under the photo.
+     Otherwise it pushes the photo up, and the photo's middle no longer lines up
+     with the arrows, which sit at exactly half the screen's height. */
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  translate: -50% 0;
   color: #fff;
   font-size: 0.9rem;
 }
@@ -147,8 +160,17 @@ defineExpose({ open });
   translate: 0 -50%; /* centers it vertically on that line */
   width: 3rem;
   height: 3rem;
-  font-size: 2rem;
-  line-height: 1;
+  padding: 0;
+}
+
+.arrow svg {
+  width: 1.6rem;
+  height: 1.6rem;
+  fill: none;
+  stroke: currentColor; /* the button's text color, white */
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .previous {
