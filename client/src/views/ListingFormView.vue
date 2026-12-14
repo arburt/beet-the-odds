@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { CATEGORY_LABELS, CONDITION_LABELS, type Category, type Condition, type Listing } from '../listings';
+import {
+  CATEGORY_LABELS,
+  CONDITION_LABELS,
+  type Category,
+  type Condition,
+  type Listing,
+  type NewPhoto,
+  type Photo,
+} from '../listings';
 import { apiRequest, errorText, fieldErrorsFrom } from '../api';
 import { fillForm, type FieldErrors } from '../forms';
 import FieldError from '../components/FieldError.vue';
+import PhotoPicker from '../components/PhotoPicker.vue';
 
 // The form's fields. The names match what the server expects.
 interface ListingForm {
@@ -58,11 +67,22 @@ const isSaving = ref(false);
 const errorMessage = ref('');
 const fieldErrors = ref<FieldErrors<keyof ListingForm>>({});
 
+// Photos. Changes only reach the server when the form is saved (see savePhotoChanges).
+// savedPhotos: what the listing had when the page loaded (none for a new listing).
+// keptPhotos:  the saved photos that are staying. Removing one in the picker drops it from here.
+// addedPhotos: photos picked on this page, waiting to be uploaded.
+let savedPhotos: Photo[] = [];
+const keptPhotos = ref<Photo[]>([]);
+const addedPhotos = ref<NewPhoto[]>([]);
+
 async function loadForm() {
   try {
     if (isEditing) {
-      // Editing: start with the listing's saved values.
-      fillForm(form.value, await apiRequest<Listing>(`/api/listings/${listingId}`));
+      // Editing: start with the listing's saved values and photos.
+      const listing = await apiRequest<Listing>(`/api/listings/${listingId}`);
+      fillForm(form.value, listing);
+      savedPhotos = listing.photos ?? [];
+      keptPhotos.value = [...savedPhotos];
     } else {
       // New listing: start with the pickup address from the donor's profile.
       // Pick<..., 'a' | 'b'> is a type with only those fields of another type.
@@ -91,14 +111,51 @@ async function saveListing() {
       method: isEditing ? 'PUT' : 'POST',
       body: form.value,
     });
-    // Both routes send back the listing's ID. Show the saved listing.
-    router.push(`/listings/${saved.id}`);
+
+    // The listing is saved. Now the photos, which need its ID.
+    const photoFailures = await savePhotoChanges(saved.id);
+
+    // Show the saved listing. If some photos didn't make it, the page says so.
+    router.push(photoFailures > 0 ? `/listings/${saved.id}?photoError=1` : `/listings/${saved.id}`);
   } catch (error) {
     errorMessage.value = errorText(error);
     fieldErrors.value = fieldErrorsFrom(error);
   } finally {
     isSaving.value = false;
   }
+}
+
+// Deletes the photos removed in the picker, then uploads the new ones, one at a time.
+// Deleting first frees up room under the 5-photo limit.
+// Returns how many changes failed. The listing itself is already saved by now, so a
+// failed photo shouldn't undo it; the listing page tells the donor to try again.
+async function savePhotoChanges(id: number): Promise<number> {
+  let failures = 0;
+
+  // A Set is a collection with fast "is this in it?" checks.
+  const keptIds = new Set(keptPhotos.value.map((photo) => photo.id));
+  const removedPhotos = savedPhotos.filter((photo) => !keptIds.has(photo.id));
+
+  for (const photo of removedPhotos) {
+    try {
+      await apiRequest(`/api/listings/${id}/photos/${photo.id}`, { method: 'DELETE' });
+    } catch {
+      failures++;
+    }
+  }
+
+  for (const photo of addedPhotos.value) {
+    // Files can't be sent as JSON. FormData sends them the way an HTML form would.
+    const formData = new FormData();
+    formData.append('photo', photo.file); // "photo" must match upload.single('photo') on the server
+    try {
+      await apiRequest(`/api/listings/${id}/photos`, { method: 'POST', body: formData });
+    } catch {
+      failures++;
+    }
+  }
+
+  return failures;
 }
 
 onMounted(loadForm);
@@ -201,6 +258,8 @@ onMounted(loadForm);
         ></textarea>
       </label>
       <FieldError :messages="fieldErrors.description" />
+
+      <PhotoPicker v-model:kept="keptPhotos" v-model:added="addedPhotos" />
 
       <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
 

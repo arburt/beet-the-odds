@@ -84,6 +84,19 @@ export const STATUS_LABELS: Record<ListingStatus, string> = {
   picked_up: 'Picked up',
 };
 
+// A photo picked on the listing form but not uploaded yet. It's uploaded when the
+// form is saved. previewUrl is a temporary address for showing the file before then.
+export interface NewPhoto {
+  file: File;
+  previewUrl: string;
+}
+
+// The server's photo rules (see server/src/photos.ts), repeated here so the form can
+// warn people before they save. The server still checks; these only save a wasted trip.
+export const MAX_PHOTOS = 5;
+export const MAX_PHOTO_MB = 5;
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
 // The address the server serves a photo file from.
 export function photoUrl(filename: string): string {
   return `/api/photos/${filename}`;

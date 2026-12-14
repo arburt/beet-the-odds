@@ -11,7 +11,6 @@ import {
   formatTimestamp,
   photoUrl,
   type Listing,
-  type Photo,
 } from '../listings';
 import ListingsMap from '../components/ListingsMap.vue';
 import PhotoLightbox from '../components/PhotoLightbox.vue';
@@ -61,57 +60,9 @@ async function deleteListing() {
 // what it exposes with defineExpose, here its open() function.
 const lightbox = ref<InstanceType<typeof PhotoLightbox> | null>(null);
 
-// Photos (owner only)
-const MAX_PHOTOS = 5;
-const isUploading = ref(false);
-const photoError = ref('');
-
-// Runs when the owner picks a file. The upload starts right away, with no extra button.
-async function uploadPhoto(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!file || !listing.value) {
-    return;
-  }
-
-  photoError.value = '';
-  isUploading.value = true;
-
-  // Files can't be sent as JSON. FormData sends them the way an HTML form would,
-  // and the browser sets the Content-Type header itself, so we don't.
-  const formData = new FormData();
-  formData.append('photo', file); // "photo" must match upload.single('photo') on the server
-
-  try {
-    // apiRequest sees the FormData and sends it as a file upload instead of JSON.
-    const photo = await apiRequest<Photo>(`/api/listings/${listing.value.id}/photos`, {
-      method: 'POST',
-      body: formData,
-    });
-    listing.value.photos?.push(photo);
-  } catch (error) {
-    // The server's reason ("Photos must be 5 MB or smaller") is the most useful message.
-    photoError.value = errorText(error);
-  } finally {
-    isUploading.value = false;
-    input.value = ''; // clear the picker, so choosing the same file again still works
-  }
-}
-
-async function removePhoto(photoId: number) {
-  if (!listing.value || !confirm('Remove this photo?')) {
-    return;
-  }
-  photoError.value = '';
-
-  try {
-    await apiRequest(`/api/listings/${listing.value.id}/photos/${photoId}`, { method: 'DELETE' });
-    // Keep every photo except the removed one.
-    listing.value.photos = listing.value.photos?.filter((photo) => photo.id !== photoId);
-  } catch {
-    photoError.value = 'Could not remove the photo.';
-  }
-}
+// The listing form sends people here with ?photoError=1 when the listing saved but
+// some photos didn't upload. Photos are added and removed on the form now.
+const hadPhotoError = route.query.photoError === '1';
 
 // Claims
 const isRecipient = computed(() => currentUser.value?.accountType === 'recipient');
@@ -182,34 +133,14 @@ onMounted(loadListing);
           <button type="button" class="open-photo" :aria-label="`View photo ${photoIndex + 1} larger`" @click="lightbox?.open(photoIndex)">
             <img :src="photoUrl(photo.filename)" :alt="`Photo of ${listing.title}`" />
           </button>
-          <button
-            v-if="isOwner"
-            type="button"
-            class="remove-photo"
-            aria-label="Remove photo"
-            @click="removePhoto(photo.id)"
-          >
-            ✕
-          </button>
         </figure>
       </div>
 
-      <div v-if="isOwner && (listing.photos?.length ?? 0) < MAX_PHOTOS" class="add-photo">
-        <label class="button button-secondary">
-          {{ isUploading ? 'Uploading...' : 'Add a photo' }}
-          <!-- The real file picker is invisible but still reachable with the Tab key.
-               Clicking the label (or pressing Enter/Space on it) opens it. -->
-          <input name="photo"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            class="file-input"
-            :disabled="isUploading"
-            @change="uploadPhoto"
-          />
-        </label>
-        <span class="hint">JPEG, PNG or WebP, up to 5 MB. {{ MAX_PHOTOS }} photos at most.</span>
-      </div>
-      <p v-if="photoError" class="form-error">{{ photoError }}</p>
+      <p v-if="isOwner && hadPhotoError" class="form-error">
+        The listing was saved, but some photo changes didn't go through.
+        <RouterLink :to="`/listings/${listing.id}/edit`">Edit the listing</RouterLink> to try again.
+      </p>
+
 
       <dl class="details">
         <dt>Weight</dt>
@@ -365,9 +296,8 @@ onMounted(loadListing);
   margin: 1rem 0;
 }
 
-/* position: relative lets the remove button sit in the photo's corner. */
+
 .photo {
-  position: relative;
   margin: 0;
 }
 
@@ -387,41 +317,6 @@ onMounted(loadListing);
   aspect-ratio: 1;
   border-radius: var(--radius);
   object-fit: cover;
-}
-
-.remove-photo {
-  position: absolute;
-  top: 0.3rem;
-  right: 0.3rem;
-  width: 1.8rem;
-  height: 1.8rem;
-  border: none;
-  border-radius: 50%;
-  background: var(--color-surface);
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.add-photo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
-
-/* Invisible, but keyboard users can still Tab to it. ("display: none" would remove it entirely.) */
-.file-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
-/* Show a focus ring on the button when the hidden picker has keyboard focus. */
-.add-photo label:focus-within {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
 }
 
 .hint {
