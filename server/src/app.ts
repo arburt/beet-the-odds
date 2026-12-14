@@ -5,6 +5,7 @@ import googleRouter from './routes/google.ts';
 import listingsRouter from './routes/listings.ts';
 import profileRouter from './routes/profile.ts';
 import { DEMO_PHOTO_DIR, UPLOAD_DIR } from './photos.ts';
+import { errorHandler, notFound } from './errors.ts';
 
 // The app lives in its own file so tests can use it without starting the server.
 export const app = express();
@@ -31,3 +32,9 @@ app.use('/api/auth/google', googleRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/listings', listingsRouter);
 app.use('/api/profile', profileRouter);
+
+// These two must come LAST: Express runs middleware in the order it's added.
+// Anything under /api that no route above answered:
+app.use('/api', notFound);
+// Any error thrown above:
+app.use(errorHandler);
