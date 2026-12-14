@@ -1,5 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
 
+// A type guard: true if the error carries a numeric HTTP status, like the
+// { status: 400 } that express.json() attaches when a body isn't valid JSON.
+function hasStatus(error: unknown): error is { status: number } {
+  return typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number';
+}
+
 // Middleware for any /api address no route matched.
 // It's added after every router, so a request only gets here if nothing else answered it.
 export function notFound(req: Request, res: Response) {
@@ -22,11 +28,8 @@ export function errorHandler(error: unknown, req: Request, res: Response, next: 
 
   // Some errors carry an HTTP status saying they're the CLIENT's fault. For example,
   // express.json() sets status 400 when the body isn't valid JSON.
-  // This reads that status if there is one (and is a number), or uses 500.
-  const status =
-    typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number'
-      ? error.status
-      : 500;
+  // This reads that status if there is one, or uses 500.
+  const status = hasStatus(error) ? error.status : 500;
 
   //   Never send error.message or error.stack to the client.
   if (status >= 400 && status < 500) {

@@ -16,11 +16,22 @@ export const MAX_PHOTOS_PER_LISTING = 5;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
 
 // The only file types we accept, and the file extension we save each one with.
-const EXTENSIONS: Record<string, string> = {
+// "as const" keeps the exact keys, so TypeScript knows ONLY these three have an extension.
+// (Record<string, string> claimed every string had one, so EXTENSIONS['text/plain']
+// looked like a string to TypeScript while really being undefined.)
+const EXTENSIONS = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
   'image/webp': '.webp',
-};
+} as const;
+
+type PhotoType = keyof typeof EXTENSIONS;
+
+// A type guard: true for the file types above, and then TypeScript treats the value as one.
+// Object.hasOwn checks the object's own keys only, not built-in ones like "toString".
+function isPhotoType(mimetype: string): mimetype is PhotoType {
+  return Object.hasOwn(EXTENSIONS, mimetype);
+}
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -29,13 +40,18 @@ const upload = multer({
     // Never use the name the browser sends. It could be "../../src/app.ts",
     // which would try to save outside the uploads folder.
     filename: (req, file, callback) => {
-      callback(null, randomUUID() + EXTENSIONS[file.mimetype]);
+      // fileFilter below has already turned away every other type, so this is always true.
+      if (isPhotoType(file.mimetype)) {
+        callback(null, randomUUID() + EXTENSIONS[file.mimetype]);
+      } else {
+        callback(new Error('Photos must be JPEG, PNG, or WebP images'), '');
+      }
     },
   }),
   limits: { fileSize: MAX_PHOTO_BYTES, files: 1 },
   // Runs before saving. Calling back with an error rejects the file.
   fileFilter: (req, file, callback) => {
-    if (EXTENSIONS[file.mimetype]) {
+    if (isPhotoType(file.mimetype)) {
       callback(null, true);
     } else {
       callback(new Error('Photos must be JPEG, PNG, or WebP images'));

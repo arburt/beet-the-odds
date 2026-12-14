@@ -2,7 +2,14 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { db, isUniqueViolation } from '../db.ts';
 import { hashPassword, requireAuth } from '../auth.ts';
-import { changePasswordSchema, changeUsernameSchema, parseOr400, profileSchema } from '../validation.ts';
+import {
+  changePasswordSchema,
+  changeUsernameSchema,
+  parseOr400,
+  profileSchema,
+  type AccountType,
+  type ProfileInput,
+} from '../validation.ts';
 
 const router = Router();
 
@@ -18,9 +25,18 @@ const PROFILE_COLUMNS = `
   email, phone, address, city, state, zip, bio, website,
   password_hash IS NOT NULL AS "hasPassword"`;
 
+// One row as PROFILE_COLUMNS returns it: the profile form's fields (each saved as text,
+// or null when left empty), plus a few account details.
+// ProfileInput is the type Zod gives the checked form, so the two always have the same fields.
+type ProfileRow = ProfileInput & {
+  username: string;
+  accountType: AccountType;
+  hasPassword: boolean;
+};
+
 // GET /api/profile - the logged-in user's profile
 router.get('/', async (req, res) => {
-  const result = await db.query(`SELECT ${PROFILE_COLUMNS} FROM users WHERE id = $1`, [
+  const result = await db.query<ProfileRow>(`SELECT ${PROFILE_COLUMNS} FROM users WHERE id = $1`, [
     res.locals.userId,
   ]);
   res.json(result.rows[0]);
@@ -33,7 +49,7 @@ router.put('/', async (req, res) => {
     return;
   }
 
-  const updated = await db.query(
+  const updated = await db.query<ProfileRow>(
     `UPDATE users
      SET entity_name = $1, contact_name = $2, email = $3, phone = $4, address = $5,
          city = $6, state = $7, zip = $8, bio = $9, website = $10
