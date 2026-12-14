@@ -129,14 +129,14 @@ onMounted(loadForm);
   <form v-else class="card form listing-form" @submit.prevent="saveListing">
     <label>
       Title
-      <input v-model="form.title" required minlength="3" maxlength="100" placeholder="Oddly shaped carrots" />
+      <input name="title" v-model="form.title" required minlength="3" maxlength="100" placeholder="Oddly shaped carrots" />
     </label>
     <p v-if="fieldErrors.title" class="field-error">{{ fieldErrors.title[0] }}</p>
 
     <div class="form-row">
       <label>
         Category
-        <select v-model="form.category" required>
+        <select name="category" v-model="form.category" required>
           <option value="" disabled hidden>Choose one</option>
           <!-- v-for over an object gives each value and its key. -->
           <option v-for="(label, value) in CATEGORY_LABELS" :key="value" :value="value">{{ label }}</option>
@@ -144,7 +144,7 @@ onMounted(loadForm);
       </label>
       <label>
         Condition
-        <select v-model="form.condition" required>
+        <select name="condition" v-model="form.condition" required>
           <option value="" disabled hidden>Choose one</option>
           <option v-for="(label, value) in CONDITION_LABELS" :key="value" :value="value">{{ label }}</option>
         </select>
@@ -152,7 +152,7 @@ onMounted(loadForm);
       <label class="short">
         Pounds
         <!-- .number turns the typed text into a number before saving it in form.pounds -->
-        <input v-model.number="form.pounds" type="number" min="1" step="1" required />
+        <input name="pounds" v-model.number="form.pounds" type="number" min="1" step="1" required />
       </label>
     </div>
     <p v-if="fieldErrors.category" class="field-error">{{ fieldErrors.category[0] }}</p>
@@ -162,15 +162,15 @@ onMounted(loadForm);
     <div class="form-row">
       <label>
         Pickup from
-        <input v-model="form.pickupFrom" type="date" :min="isEditing ? undefined : today" required />
+        <input name="pickupFrom" v-model="form.pickupFrom" type="date" :min="isEditing ? undefined : today" required />
       </label>
       <label>
         Pickup until
-        <input v-model="form.pickupUntil" type="date" :min="form.pickupFrom || today" required />
+        <input name="pickupUntil" v-model="form.pickupUntil" type="date" :min="form.pickupFrom || today" required />
       </label>
       <label>
         Best before (optional)
-        <input v-model="form.bestBefore" type="date" />
+        <input name="bestBefore" v-model="form.bestBefore" type="date" />
       </label>
     </div>
     <p v-if="fieldErrors.pickupFrom" class="field-error">{{ fieldErrors.pickupFrom[0] }}</p>
@@ -178,28 +178,28 @@ onMounted(loadForm);
     <p v-if="fieldErrors.bestBefore" class="field-error">{{ fieldErrors.bestBefore[0] }}</p>
 
     <label class="choice">
-      <input v-model="form.needsCold" type="checkbox" />
+      <input name="needsCold" v-model="form.needsCold" type="checkbox" />
       Needs cold transport (refrigerated or frozen)
     </label>
 
     <label>
       Pickup street address
-      <input v-model="form.address" required maxlength="200" />
+      <input name="address" v-model="form.address" autocomplete="street-address" required maxlength="200" />
     </label>
     <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
 
     <div class="form-row">
       <label>
         City
-        <input v-model="form.city" required maxlength="100" />
+        <input name="city" v-model="form.city" autocomplete="address-level2" required maxlength="100" />
       </label>
       <label class="short">
         State
-        <input v-model="form.state" required maxlength="2" placeholder="MN" />
+        <input name="state" v-model="form.state" autocomplete="address-level1" required maxlength="2" placeholder="MN" />
       </label>
       <label class="short">
         ZIP
-        <input v-model="form.zip" inputmode="numeric" required maxlength="5" />
+        <input name="zip" v-model="form.zip" autocomplete="postal-code" inputmode="numeric" required maxlength="5" />
       </label>
     </div>
     <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
@@ -208,7 +208,7 @@ onMounted(loadForm);
 
     <label>
       Details (optional)
-      <textarea
+      <textarea name="description"
         v-model="form.description"
         rows="4"
         maxlength="2000"

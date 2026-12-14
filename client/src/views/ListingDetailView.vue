@@ -201,7 +201,7 @@ onMounted(loadListing);
         {{ isUploading ? 'Uploading...' : 'Add a photo' }}
         <!-- The real file picker is invisible but still reachable with the Tab key.
              Clicking the label (or pressing Enter/Space on it) opens it. -->
-        <input
+        <input name="photo"
           type="file"
           accept="image/jpeg,image/png,image/webp"
           class="file-input"

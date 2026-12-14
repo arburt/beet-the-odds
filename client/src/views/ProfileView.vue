@@ -178,24 +178,24 @@ onMounted(loadProfile);
 
       <label>
         {{ accountType === 'donor' ? 'Farm or business name' : 'Organization name' }}
-        <input v-model="form.entityName" maxlength="100" />
+        <input name="entityName" v-model="form.entityName" maxlength="100" />
       </label>
       <p v-if="fieldErrors.entityName" class="field-error">{{ fieldErrors.entityName[0] }}</p>
 
       <label>
         Contact name
-        <input v-model="form.contactName" autocomplete="name" maxlength="100" />
+        <input name="contactName" v-model="form.contactName" autocomplete="name" maxlength="100" />
       </label>
       <p v-if="fieldErrors.contactName" class="field-error">{{ fieldErrors.contactName[0] }}</p>
 
       <div class="form-row">
         <label>
           Email
-          <input v-model="form.email" type="email" autocomplete="email" />
+          <input name="email" v-model="form.email" type="email" autocomplete="email" />
         </label>
         <label>
           Phone
-          <input v-model="form.phone" type="tel" autocomplete="tel" />
+          <input name="phone" v-model="form.phone" type="tel" autocomplete="tel" />
         </label>
       </div>
       <p v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email[0] }}</p>
@@ -203,22 +203,22 @@ onMounted(loadProfile);
 
       <label>
         Street address
-        <input v-model="form.address" autocomplete="street-address" maxlength="200" />
+        <input name="address" v-model="form.address" autocomplete="street-address" maxlength="200" />
       </label>
       <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
 
       <div class="form-row">
         <label>
           City
-          <input v-model="form.city" autocomplete="address-level2" maxlength="100" />
+          <input name="city" v-model="form.city" autocomplete="address-level2" maxlength="100" />
         </label>
         <label class="short">
           State
-          <input v-model="form.state" autocomplete="address-level1" maxlength="2" placeholder="MN" />
+          <input name="state" v-model="form.state" autocomplete="address-level1" maxlength="2" placeholder="MN" />
         </label>
         <label class="short">
           ZIP
-          <input v-model="form.zip" autocomplete="postal-code" inputmode="numeric" maxlength="5" />
+          <input name="zip" v-model="form.zip" autocomplete="postal-code" inputmode="numeric" maxlength="5" />
         </label>
       </div>
       <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
@@ -227,13 +227,13 @@ onMounted(loadProfile);
 
       <label>
         Website
-        <input v-model="form.website" type="url" placeholder="https://" />
+        <input name="website" v-model="form.website" type="url" placeholder="https://" />
       </label>
       <p v-if="fieldErrors.website" class="field-error">{{ fieldErrors.website[0] }}</p>
 
       <label>
         About
-        <textarea v-model="form.bio" rows="4" maxlength="1000"></textarea>
+        <textarea name="bio" v-model="form.bio" rows="4" maxlength="1000"></textarea>
       </label>
       <p v-if="fieldErrors.bio" class="field-error">{{ fieldErrors.bio[0] }}</p>
 
@@ -249,7 +249,7 @@ onMounted(loadProfile);
       <h2>Username</h2>
       <label>
         Username
-        <input v-model="newUsername" autocomplete="username" required minlength="3" maxlength="30" />
+        <input name="newUsername" v-model="newUsername" autocomplete="username" required minlength="3" maxlength="30" />
       </label>
       <p class="hint">Letters, numbers, and underscores. You'll log in with this name.</p>
 
@@ -267,12 +267,12 @@ onMounted(loadProfile);
 
       <label v-if="hasPassword">
         Current password
-        <input v-model="currentPassword" type="password" autocomplete="current-password" required />
+        <input name="currentPassword" v-model="currentPassword" type="password" autocomplete="current-password" required />
       </label>
 
       <label>
         New password
-        <input v-model="newPassword" type="password" autocomplete="new-password" minlength="8" required />
+        <input name="newPassword" v-model="newPassword" type="password" autocomplete="new-password" minlength="8" required />
       </label>
 
       <p v-if="passwordError" class="form-error">{{ passwordError }}</p>

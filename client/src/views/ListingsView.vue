@@ -168,7 +168,7 @@ onBeforeUnmount(() => {
   <!-- No visible labels, to keep the bar compact. aria-label gives each control
        a name for screen readers, and the placeholders and "Any ..." options show sighted users. -->
   <div class="filter-bar card" role="search">
-    <input
+    <input name="q"
       v-model="filters.q"
       type="search"
       class="search"
@@ -177,26 +177,27 @@ onBeforeUnmount(() => {
       aria-label="Search listings"
     />
 
-    <select v-model="filters.category" aria-label="Category">
+    <select name="category" v-model="filters.category" aria-label="Category">
       <option value="">Any category</option>
       <option v-for="(label, value) in CATEGORY_LABELS" :key="value" :value="value">{{ label }}</option>
     </select>
 
-    <select v-model="filters.condition" aria-label="Condition">
+    <select name="condition" v-model="filters.condition" aria-label="Condition">
       <option value="">Any condition</option>
       <option v-for="(label, value) in CONDITION_LABELS" :key="value" :value="value">{{ label }}</option>
     </select>
 
-    <input
+    <input name="near"
       v-model="filters.near"
       class="zip"
+      autocomplete="postal-code"
       inputmode="numeric"
       maxlength="5"
       placeholder="ZIP code"
       aria-label="ZIP code"
     />
 
-    <select v-model="filters.maxMiles" :disabled="!hasFullZip" aria-label="Distance">
+    <select name="maxMiles" v-model="filters.maxMiles" :disabled="!hasFullZip" aria-label="Distance">
       <option value="">Any distance</option>
       <option value="10">10 miles</option>
       <option value="25">25 miles</option>
@@ -206,7 +207,7 @@ onBeforeUnmount(() => {
     </select>
 
     <label class="no-cold">
-      <input v-model="filters.noCold" type="checkbox" />
+      <input name="noCold" v-model="filters.noCold" type="checkbox" />
       No cold transport
     </label>
 

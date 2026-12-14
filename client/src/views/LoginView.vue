@@ -53,12 +53,12 @@ async function handleSubmit() {
   <form class="card form" @submit.prevent="handleSubmit">
     <label>
       Username
-      <input v-model="username" autocomplete="username" required />
+      <input name="username" v-model="username" autocomplete="username" required />
     </label>
 
     <label>
       Password
-      <input v-model="password" type="password" autocomplete="current-password" required />
+      <input name="password" v-model="password" type="password" autocomplete="current-password" required />
     </label>
 
     <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
