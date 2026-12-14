@@ -3,7 +3,8 @@ import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { currentUser, type AccountType } from '../auth';
 import { apiRequest, errorText, fieldErrorsFrom } from '../api';
-import { fillForm, type FieldErrors } from '../forms';
+import { fillForm } from '../forms';
+import { useSubmit } from '../useSubmit';
 import FieldError from '../components/FieldError.vue';
 import { STATE_NAMES } from '../states';
 
@@ -51,10 +52,8 @@ const accountType = ref<AccountType | ''>('');
 const hasPassword = ref(false);
 
 const isLoading = ref(true);
-const isSaving = ref(false);
-const errorMessage = ref('');
+const { isWorking: isSaving, errorMessage, fieldErrors, submit } = useSubmit<keyof ProfileForm>();
 const successMessage = ref('');
-const fieldErrors = ref<FieldErrors<keyof ProfileForm>>({});
 
 async function loadProfile() {
   try {
@@ -71,20 +70,11 @@ async function loadProfile() {
 }
 
 async function saveProfile() {
-  errorMessage.value = '';
   successMessage.value = '';
-  fieldErrors.value = {};
-  isSaving.value = true;
-
-  try {
+  await submit(async () => {
     await apiRequest<Profile>('/api/profile', { method: 'PUT', body: form.value });
     successMessage.value = 'Profile saved.';
-  } catch (error) {
-    errorMessage.value = errorText(error);
-    fieldErrors.value = fieldErrorsFrom(error);
-  } finally {
-    isSaving.value = false;
-  }
+  });
 }
 
 // Username form. Starts with the current name filled in.

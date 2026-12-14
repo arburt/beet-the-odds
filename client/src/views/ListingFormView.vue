@@ -10,8 +10,9 @@ import {
   type NewPhoto,
   type Photo,
 } from '../listings';
-import { apiRequest, errorText, fieldErrorsFrom } from '../api';
-import { fillForm, type FieldErrors } from '../forms';
+import { apiRequest } from '../api';
+import { fillForm } from '../forms';
+import { useSubmit } from '../useSubmit';
 import FieldError from '../components/FieldError.vue';
 import PhotoPicker from '../components/PhotoPicker.vue';
 import { STATE_NAMES, type StateCode } from '../states';
@@ -65,9 +66,7 @@ const form = ref<ListingForm>({
 const today = new Date().toLocaleDateString('en-CA');
 
 const isLoading = ref(true);
-const isSaving = ref(false);
-const errorMessage = ref('');
-const fieldErrors = ref<FieldErrors<keyof ListingForm>>({});
+const { isWorking: isSaving, errorMessage, fieldErrors, submit } = useSubmit<keyof ListingForm>();
 
 // Photos. Changes only reach the server when the form is saved (see savePhotoChanges).
 // savedPhotos: what the listing had when the page loaded (none for a new listing).
@@ -103,11 +102,7 @@ async function loadForm() {
 }
 
 async function saveListing() {
-  errorMessage.value = '';
-  fieldErrors.value = {};
-  isSaving.value = true;
-
-  try {
+  await submit(async () => {
     // Same form, two different requests: POST creates, PUT replaces.
     const saved = await apiRequest<{ id: number }>(isEditing ? `/api/listings/${listingId}` : '/api/listings', {
       method: isEditing ? 'PUT' : 'POST',
@@ -119,12 +114,7 @@ async function saveListing() {
 
     // Show the saved listing. If some photos didn't make it, the page says so.
     router.push(photoFailures > 0 ? `/listings/${saved.id}?photoError=1` : `/listings/${saved.id}`);
-  } catch (error) {
-    errorMessage.value = errorText(error);
-    fieldErrors.value = fieldErrorsFrom(error);
-  } finally {
-    isSaving.value = false;
-  }
+  });
 }
 
 // Deletes the photos removed in the picker, then uploads the new ones, one at a time.

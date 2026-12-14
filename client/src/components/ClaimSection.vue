@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // The claim part of a listing's page: its status, the claim/cancel/pickup buttons,
 // and the other person's contact details once the food is claimed.
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { currentUser } from '../auth';
-import { apiRequest, errorText } from '../api';
+import { apiRequest } from '../api';
 import { STATUS_LABELS, formatTimestamp, type Listing } from '../listings';
+import { useSubmit } from '../useSubmit';
 
 const props = defineProps<{ listing: Listing }>();
 
@@ -17,8 +18,8 @@ const isOwner = computed(() => currentUser.value?.id === props.listing.userId);
 const isRecipient = computed(() => currentUser.value?.accountType === 'recipient');
 // The recipient who claimed this listing. (claimedBy is null when nobody has.)
 const isClaimer = computed(() => currentUser.value != null && currentUser.value.id === props.listing.claimedBy);
-const claimError = ref('');
-const isWorking = ref(false);
+// e.g. claimError: "Someone has already claimed this listing"
+const { isWorking, errorMessage: claimError, submit } = useSubmit();
 
 // True if the other person has filled in at least one contact field.
 const hasContactDetails = computed(() => {
@@ -32,18 +33,10 @@ async function sendClaimRequest(method: 'POST' | 'DELETE', action: 'claim' | 'pi
   if (question && !confirm(question)) {
     return;
   }
-  claimError.value = '';
-  isWorking.value = true;
-
-  try {
+  await submit(async () => {
     await apiRequest(`/api/listings/${props.listing.id}/${action}`, { method });
     emit('changed');
-  } catch (error) {
-    // e.g. "Someone has already claimed this listing"
-    claimError.value = errorText(error);
-  } finally {
-    isWorking.value = false;
-  }
+  });
 }
 
 function claimFood() {

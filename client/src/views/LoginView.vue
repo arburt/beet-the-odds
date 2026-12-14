@@ -2,15 +2,16 @@
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { currentUser, type User } from '../auth';
-import { apiRequest, errorText } from '../api';
+import { apiRequest } from '../api';
+import { useSubmit } from '../useSubmit';
 
 const router = useRouter();
 const route = useRoute();
 
 const username = ref('');
 const password = ref('');
-const errorMessage = ref('');
-const isSubmitting = ref(false);
+// "isWorking: isSubmitting" takes isWorking out under a name that suits this page.
+const { isWorking: isSubmitting, errorMessage, submit } = useSubmit();
 
 // The server sends people here if Google sign-in fails or is cancelled.
 if (route.query.error === 'google') {
@@ -18,10 +19,7 @@ if (route.query.error === 'google') {
 }
 
 async function handleSubmit() {
-  errorMessage.value = '';
-  isSubmitting.value = true;
-
-  try {
+  await submit(async () => {
     const user = await apiRequest<User>('/api/auth/login', {
       method: 'POST',
       body: { username: username.value, password: password.value },
@@ -30,11 +28,7 @@ async function handleSubmit() {
     // The server has logged us in, so remember who we are and move on.
     currentUser.value = user;
     router.push('/listings');
-  } catch (error) {
-    errorMessage.value = errorText(error);
-  } finally {
-    isSubmitting.value = false;
-  }
+  });
 }
 </script>
 

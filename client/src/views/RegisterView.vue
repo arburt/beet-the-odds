@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { currentUser, type AccountType, type User } from '../auth';
-import { apiRequest, errorText, fieldErrorsFrom } from '../api';
-import type { FieldErrors } from '../forms';
+import { apiRequest } from '../api';
+import { useSubmit } from '../useSubmit';
 import FieldError from '../components/FieldError.vue';
 
 const router = useRouter();
@@ -13,10 +13,9 @@ const username = ref('');
 const password = ref('');
 const accountType = ref<AccountType>('donor');
 
-const errorMessage = ref('');
-// Errors for individual fields, sent by the server, e.g. { password: ['Too short'] }.
-const fieldErrors = ref<FieldErrors<'username' | 'password' | 'accountType'>>({});
-const isSubmitting = ref(false);
+// fieldErrors: errors for individual fields, sent by the server, e.g. { password: ['Too short'] }.
+const { isWorking: isSubmitting, errorMessage, fieldErrors, submit } =
+  useSubmit<'username' | 'password' | 'accountType'>();
 
 // Google needs to know the account type too, in case this is a new account.
 const googleUrl = computed(() => `/api/auth/google?accountType=${accountType.value}`);
@@ -27,11 +26,7 @@ if (route.query.error === 'google-new-account') {
 }
 
 async function handleSubmit() {
-  errorMessage.value = '';
-  fieldErrors.value = {};
-  isSubmitting.value = true;
-
-  try {
+  await submit(async () => {
     const user = await apiRequest<User>('/api/auth/register', {
       method: 'POST',
       body: { username: username.value, password: password.value, accountType: accountType.value },
@@ -40,12 +35,7 @@ async function handleSubmit() {
     // The server has logged us in, so remember who we are and move on.
     currentUser.value = user;
     router.push('/profile?welcome=1');
-  } catch (error) {
-    errorMessage.value = errorText(error);
-    fieldErrors.value = fieldErrorsFrom(error);
-  } finally {
-    isSubmitting.value = false;
-  }
+  });
 }
 </script>
 
