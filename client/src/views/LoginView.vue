@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { currentUser } from '../auth';
+import { currentUser, type User } from '../auth';
+import { apiRequest, errorText } from '../api';
 
 const router = useRouter();
 const route = useRoute();
@@ -21,26 +22,16 @@ async function handleSubmit() {
   isSubmitting.value = true;
 
   try {
-    const response = await fetch('/api/auth/login', {
+    const user = await apiRequest<User>('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: username.value,
-        password: password.value,
-      }),
+      body: { username: username.value, password: password.value },
     });
-    const data = await response.json();
-
-    if (!response.ok) {
-      errorMessage.value = data.error;
-      return;
-    }
 
     // The server has logged us in, so remember who we are and move on.
-    currentUser.value = data;
+    currentUser.value = user;
     router.push('/listings');
-  } catch {
-    errorMessage.value = 'Could not reach the server. Please try again.';
+  } catch (error) {
+    errorMessage.value = errorText(error);
   } finally {
     isSubmitting.value = false;
   }

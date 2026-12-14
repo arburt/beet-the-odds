@@ -2,6 +2,9 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { CATEGORY_LABELS, CONDITION_LABELS, formatDate, photoUrl, type Listing } from '../listings';
+import { ApiError, apiRequest } from '../api';
+import type { FieldErrors } from '../forms';
+import FieldError from '../components/FieldError.vue';
 import ListingsMap from '../components/ListingsMap.vue';
 
 const route = useRoute();
@@ -12,7 +15,7 @@ const isFirstLoad = ref(true);
 // Show the results as cards or on a map. Both show the same filtered listings.
 const view = ref<'list' | 'map'>('list');
 const errorMessage = ref('');
-const fieldErrors = ref<Record<string, string[]>>({});
+const fieldErrors = ref<FieldErrors>({});
 
 // The filter bar. Everything is text except the checkbox, because that's what
 // the inputs give us. An empty value means "don't filter by this".
@@ -112,26 +115,23 @@ async function loadListings() {
   }
 
   try {
-    const response = await fetch(`/api/listings?${params}`);
-    const data = await response.json();
+    const data = await apiRequest<Listing[]>(`/api/listings?${params}`);
     if (thisLoad !== latestLoad) {
       return; // a newer search has started, so this answer is out of date
-    }
-
-    if (response.status === 400) {
-      listings.value = [];
-      fieldErrors.value = data.fields ?? {};
-      errorMessage.value = '';
-      return;
-    }
-    if (!response.ok) {
-      throw new Error('The server returned an error.');
     }
     listings.value = data;
     fieldErrors.value = {};
     errorMessage.value = '';
-  } catch {
-    if (thisLoad === latestLoad) {
+  } catch (error) {
+    if (thisLoad !== latestLoad) {
+      return; // out of date, as above
+    }
+    if (error instanceof ApiError && error.status === 400) {
+      // A filter the server didn't accept, like an unknown ZIP code. Show it by the filter bar.
+      listings.value = [];
+      fieldErrors.value = error.fields;
+      errorMessage.value = '';
+    } else {
       errorMessage.value = 'Could not load listings.';
     }
   } finally {
@@ -213,7 +213,7 @@ onBeforeUnmount(() => {
 
     <button v-if="hasFilters" type="button" class="link-button" @click="clearFilters">Clear</button>
   </div>
-  <p v-if="fieldErrors.near" class="field-error">{{ fieldErrors.near[0] }}</p>
+  <FieldError :messages="fieldErrors.near" />
 
   <p v-if="isFirstLoad">Loading...</p>
   <p v-else-if="errorMessage" class="form-error">{{ errorMessage }}</p>

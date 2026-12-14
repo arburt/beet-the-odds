@@ -11,6 +11,17 @@ import MyListingsView from './views/MyListingsView.vue';
 import MyClaimsView from './views/MyClaimsView.vue';
 import { currentUser } from './auth';
 
+// Tells TypeScript which "meta" flags our routes use. vue-router declares an empty
+// RouteMeta interface on purpose, so apps can add to it like this ("declaration merging",
+// the same trick as express.d.ts on the server). Now a typo like requiresDoner is an error.
+declare module 'vue-router' {
+  interface RouteMeta {
+    requiresLogin?: boolean;
+    requiresDonor?: boolean;
+    requiresRecipient?: boolean;
+  }
+}
+
 export const router = createRouter({
   // Use normal-looking URLs like /listings.
   history: createWebHistory(),

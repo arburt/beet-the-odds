@@ -1,9 +1,12 @@
 import { ref } from 'vue';
+import { apiRequest } from './api';
+
+export type AccountType = 'donor' | 'recipient';
 
 export interface User {
   id: number;
   username: string;
-  accountType: 'donor' | 'recipient';
+  accountType: AccountType;
 }
 
 // The logged-in user, or null if nobody is logged in.
@@ -13,15 +16,14 @@ export const currentUser = ref<User | null>(null);
 // Ask the server who is logged in, using the login cookie.
 export async function loadCurrentUser() {
   try {
-    const response = await fetch('/api/auth/me');
-    currentUser.value = response.ok ? await response.json() : null;
+    currentUser.value = await apiRequest<User>('/api/auth/me');
   } catch {
-    // The server couldn't be reached. Treat the visitor as logged out.
+    // Not logged in (401), or the server couldn't be reached. Either way: logged out.
     currentUser.value = null;
   }
 }
 
 export async function logout() {
-  await fetch('/api/auth/logout', { method: 'POST' });
+  await apiRequest('/api/auth/logout', { method: 'POST' });
   currentUser.value = null;
 }

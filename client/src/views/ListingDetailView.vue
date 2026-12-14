@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { currentUser } from '../auth';
+import { ApiError, apiRequest, errorText } from '../api';
 import {
   CATEGORY_LABELS,
   CONDITION_LABELS,
@@ -10,6 +11,7 @@ import {
   formatTimestamp,
   photoUrl,
   type Listing,
+  type Photo,
 } from '../listings';
 import ListingsMap from '../components/ListingsMap.vue';
 import PhotoLightbox from '../components/PhotoLightbox.vue';
@@ -28,17 +30,14 @@ const isOwner = computed(() => currentUser.value?.id === listing.value?.userId);
 async function loadListing() {
   try {
     // route.params.id is the ":id" part of the URL /listings/:id
-    const response = await fetch(`/api/listings/${route.params.id}`);
-    if (response.status === 404) {
-      errorMessage.value = 'This listing does not exist, or it was deleted.';
-      return;
-    }
-    if (!response.ok) {
-      throw new Error('Could not load listing');
-    }
-    listing.value = await response.json();
-  } catch {
-    errorMessage.value = 'Could not load this listing.';
+    listing.value = await apiRequest<Listing>(`/api/listings/${route.params.id}`);
+  } catch (error) {
+    // instanceof checks which kind of error this is. After it, TypeScript knows
+    // error is an ApiError, so reading error.status is allowed.
+    errorMessage.value =
+      error instanceof ApiError && error.status === 404
+        ? 'This listing does not exist, or it was deleted.'
+        : 'Could not load this listing.';
   } finally {
     isLoading.value = false;
   }
@@ -50,12 +49,12 @@ async function deleteListing() {
     return;
   }
 
-  const response = await fetch(`/api/listings/${listing.value.id}`, { method: 'DELETE' });
-  if (!response.ok) {
+  try {
+    await apiRequest(`/api/listings/${listing.value.id}`, { method: 'DELETE' });
+    router.push('/my-listings');
+  } catch {
     errorMessage.value = 'Could not delete this listing.';
-    return;
   }
-  router.push('/my-listings');
 }
 
 // The full-screen photo viewer. A template ref to a component gives access to
@@ -84,19 +83,15 @@ async function uploadPhoto(event: Event) {
   formData.append('photo', file); // "photo" must match upload.single('photo') on the server
 
   try {
-    const response = await fetch(`/api/listings/${listing.value.id}/photos`, {
+    // apiRequest sees the FormData and sends it as a file upload instead of JSON.
+    const photo = await apiRequest<Photo>(`/api/listings/${listing.value.id}/photos`, {
       method: 'POST',
       body: formData,
     });
-    const data = await response.json();
-
-    if (!response.ok) {
-      photoError.value = data.error;
-      return;
-    }
-    listing.value.photos?.push(data);
-  } catch {
-    photoError.value = 'Could not upload the photo. Please try again.';
+    listing.value.photos?.push(photo);
+  } catch (error) {
+    // The server's reason ("Photos must be 5 MB or smaller") is the most useful message.
+    photoError.value = errorText(error);
   } finally {
     isUploading.value = false;
     input.value = ''; // clear the picker, so choosing the same file again still works
@@ -109,13 +104,13 @@ async function removePhoto(photoId: number) {
   }
   photoError.value = '';
 
-  const response = await fetch(`/api/listings/${listing.value.id}/photos/${photoId}`, { method: 'DELETE' });
-  if (!response.ok) {
+  try {
+    await apiRequest(`/api/listings/${listing.value.id}/photos/${photoId}`, { method: 'DELETE' });
+    // Keep every photo except the removed one.
+    listing.value.photos = listing.value.photos?.filter((photo) => photo.id !== photoId);
+  } catch {
     photoError.value = 'Could not remove the photo.';
-    return;
   }
-  // Keep every photo except the removed one.
-  listing.value.photos = listing.value.photos?.filter((photo) => photo.id !== photoId);
 }
 
 // Claims
@@ -141,16 +136,11 @@ async function sendClaimRequest(method: 'POST' | 'DELETE', action: 'claim' | 'pi
   isWorking.value = true;
 
   try {
-    const response = await fetch(`/api/listings/${listing.value.id}/${action}`, { method });
-    if (!response.ok) {
-      // Success (204) has no body, so only read JSON when something went wrong.
-      const data = await response.json();
-      claimError.value = data.error;
-      return;
-    }
+    await apiRequest(`/api/listings/${listing.value.id}/${action}`, { method });
     await loadListing();
-  } catch {
-    claimError.value = 'Something went wrong. Please try again.';
+  } catch (error) {
+    // e.g. "Someone has already claimed this listing"
+    claimError.value = errorText(error);
   } finally {
     isWorking.value = false;
   }

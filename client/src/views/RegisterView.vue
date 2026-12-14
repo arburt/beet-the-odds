@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { currentUser } from '../auth';
+import { currentUser, type AccountType, type User } from '../auth';
+import { apiRequest, errorText, fieldErrorsFrom } from '../api';
+import type { FieldErrors } from '../forms';
+import FieldError from '../components/FieldError.vue';
 
 const router = useRouter();
 const route = useRoute();
 
 const username = ref('');
 const password = ref('');
-const accountType = ref<'donor' | 'recipient'>('donor');
+const accountType = ref<AccountType>('donor');
 
 const errorMessage = ref('');
 // Errors for individual fields, sent by the server, e.g. { password: ['Too short'] }.
-const fieldErrors = ref<Partial<Record<'username' | 'password' | 'accountType', string[]>>>({});
+const fieldErrors = ref<FieldErrors<'username' | 'password' | 'accountType'>>({});
 const isSubmitting = ref(false);
 
 // Google needs to know the account type too, in case this is a new account.
@@ -29,28 +32,17 @@ async function handleSubmit() {
   isSubmitting.value = true;
 
   try {
-    const response = await fetch('/api/auth/register', {
+    const user = await apiRequest<User>('/api/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: username.value,
-        password: password.value,
-        accountType: accountType.value,
-      }),
+      body: { username: username.value, password: password.value, accountType: accountType.value },
     });
-    const data = await response.json();
-
-    if (!response.ok) {
-      errorMessage.value = data.error;
-      fieldErrors.value = data.fields ?? {};
-      return;
-    }
 
     // The server has logged us in, so remember who we are and move on.
-    currentUser.value = data;
+    currentUser.value = user;
     router.push('/profile?welcome=1');
-  } catch {
-    errorMessage.value = 'Could not reach the server. Please try again.';
+  } catch (error) {
+    errorMessage.value = errorText(error);
+    fieldErrors.value = fieldErrorsFrom(error);
   } finally {
     isSubmitting.value = false;
   }
@@ -66,13 +58,13 @@ async function handleSubmit() {
       Username
       <input name="username" v-model="username" autocomplete="username" required />
     </label>
-    <p v-if="fieldErrors.username" class="field-error">{{ fieldErrors.username[0] }}</p>
+    <FieldError :messages="fieldErrors.username" />
 
     <label>
       Password
       <input name="password" v-model="password" type="password" autocomplete="new-password" minlength="8" required />
     </label>
-    <p v-if="fieldErrors.password" class="field-error">{{ fieldErrors.password[0] }}</p>
+    <FieldError :messages="fieldErrors.password" />
 
     <fieldset>
       <legend>I am a...</legend>

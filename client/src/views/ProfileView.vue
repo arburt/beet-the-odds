@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { currentUser } from '../auth';
+import { currentUser, type AccountType } from '../auth';
+import { apiRequest, errorText, fieldErrorsFrom } from '../api';
+import { fillForm, type FieldErrors } from '../forms';
+import FieldError from '../components/FieldError.vue';
 
 // The fields on the profile form. The names match what the server sends and expects.
 interface ProfileForm {
@@ -16,7 +19,16 @@ interface ProfileForm {
   bio: string;
   website: string;
 }
-type FieldErrors = Partial<Record<keyof ProfileForm, string[]>>;
+
+// What the server sends: the same fields, but empty ones are null, plus a few extras.
+// { [Key in keyof ProfileForm]: string | null } is a "mapped type": it walks through
+// ProfileForm's keys and makes each one string | null. Add a field to ProfileForm, and
+// it appears here too.
+type Profile = { [Key in keyof ProfileForm]: string | null } & {
+  username: string;
+  accountType: AccountType;
+  hasPassword: boolean;
+};
 
 const route = useRoute();
 const isNewAccount = route.query.welcome === '1';
@@ -34,27 +46,20 @@ const form = ref<ProfileForm>({
   bio: '',
   website: '',
 });
-const accountType = ref('');
+const accountType = ref<AccountType | ''>('');
 const hasPassword = ref(false);
 
 const isLoading = ref(true);
 const isSaving = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
-const fieldErrors = ref<FieldErrors>({});
+const fieldErrors = ref<FieldErrors<keyof ProfileForm>>({});
 
 async function loadProfile() {
   try {
-    const response = await fetch('/api/profile');
-    if (!response.ok) {
-      throw new Error('Could not load profile');
-    }
-    const data = await response.json();
-
-    // The database sends null for empty fields, but inputs need strings.
-    for (const key of Object.keys(form.value) as (keyof ProfileForm)[]) {
-      form.value[key] = data[key] ?? '';
-    }
+    const data = await apiRequest<Profile>('/api/profile');
+    // The database sends null for empty fields; fillForm turns those into ''.
+    fillForm(form.value, data);
     accountType.value = data.accountType;
     hasPassword.value = data.hasPassword;
   } catch {
@@ -71,21 +76,11 @@ async function saveProfile() {
   isSaving.value = true;
 
   try {
-    const response = await fetch('/api/profile', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form.value),
-    });
-    const data = await response.json();
-
-    if (!response.ok) {
-      errorMessage.value = data.error;
-      fieldErrors.value = data.fields ?? {};
-      return;
-    }
+    await apiRequest<Profile>('/api/profile', { method: 'PUT', body: form.value });
     successMessage.value = 'Profile saved.';
-  } catch {
-    errorMessage.value = 'Could not reach the server. Please try again.';
+  } catch (error) {
+    errorMessage.value = errorText(error);
+    fieldErrors.value = fieldErrorsFrom(error);
   } finally {
     isSaving.value = false;
   }
@@ -101,17 +96,10 @@ async function changeUsername() {
   usernameMessage.value = '';
 
   try {
-    const response = await fetch('/api/profile/username', {
+    const data = await apiRequest<{ username: string }>('/api/profile/username', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: newUsername.value }),
+      body: { username: newUsername.value },
     });
-    const data = await response.json();
-
-    if (!response.ok) {
-      usernameError.value = data.fields?.username?.[0] ?? data.error;
-      return;
-    }
 
     // Saved. Update the header and the box with the name the server stored (it may be lowercased).
     if (currentUser.value) {
@@ -119,8 +107,9 @@ async function changeUsername() {
     }
     newUsername.value = data.username;
     usernameMessage.value = 'Username changed.';
-  } catch {
-    usernameError.value = 'Could not reach the server. Please try again.';
+  } catch (error) {
+    // The field's own message is more specific ("Use only letters..."), so prefer it.
+    usernameError.value = fieldErrorsFrom(error).username?.[0] ?? errorText(error);
   }
 }
 
@@ -135,27 +124,17 @@ async function changePassword() {
   passwordMessage.value = '';
 
   try {
-    const response = await fetch('/api/profile/password', {
+    await apiRequest('/api/profile/password', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        currentPassword: currentPassword.value,
-        newPassword: newPassword.value,
-      }),
+      body: { currentPassword: currentPassword.value, newPassword: newPassword.value },
     });
-
-    if (!response.ok) {
-      const data = await response.json();
-      passwordError.value = data.fields?.newPassword?.[0] ?? data.error;
-      return;
-    }
 
     passwordMessage.value = hasPassword.value ? 'Password changed.' : 'Password set.';
     hasPassword.value = true;
     currentPassword.value = '';
     newPassword.value = '';
-  } catch {
-    passwordError.value = 'Could not reach the server. Please try again.';
+  } catch (error) {
+    passwordError.value = fieldErrorsFrom(error).newPassword?.[0] ?? errorText(error);
   }
 }
 
@@ -183,13 +162,13 @@ onMounted(loadProfile);
           {{ accountType === 'donor' ? 'Farm or business name' : 'Organization name' }}
           <input name="entityName" v-model="form.entityName" maxlength="100" />
         </label>
-        <p v-if="fieldErrors.entityName" class="field-error">{{ fieldErrors.entityName[0] }}</p>
+        <FieldError :messages="fieldErrors.entityName" />
 
         <label>
           Contact name
           <input name="contactName" v-model="form.contactName" autocomplete="name" maxlength="100" />
         </label>
-        <p v-if="fieldErrors.contactName" class="field-error">{{ fieldErrors.contactName[0] }}</p>
+        <FieldError :messages="fieldErrors.contactName" />
 
         <div class="form-row">
           <label>
@@ -201,14 +180,14 @@ onMounted(loadProfile);
             <input name="phone" v-model="form.phone" type="tel" autocomplete="tel" />
           </label>
         </div>
-        <p v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email[0] }}</p>
-        <p v-if="fieldErrors.phone" class="field-error">{{ fieldErrors.phone[0] }}</p>
+        <FieldError :messages="fieldErrors.email" />
+        <FieldError :messages="fieldErrors.phone" />
 
         <label>
           Street address
           <input name="address" v-model="form.address" autocomplete="street-address" maxlength="200" />
         </label>
-        <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
+        <FieldError :messages="fieldErrors.address" />
 
         <div class="form-row">
           <label>
@@ -224,21 +203,21 @@ onMounted(loadProfile);
             <input name="zip" v-model="form.zip" autocomplete="postal-code" inputmode="numeric" maxlength="5" />
           </label>
         </div>
-        <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
-        <p v-if="fieldErrors.state" class="field-error">{{ fieldErrors.state[0] }}</p>
-        <p v-if="fieldErrors.zip" class="field-error">{{ fieldErrors.zip[0] }}</p>
+        <FieldError :messages="fieldErrors.city" />
+        <FieldError :messages="fieldErrors.state" />
+        <FieldError :messages="fieldErrors.zip" />
 
         <label>
           Website
           <input name="website" v-model="form.website" type="url" placeholder="https://" />
         </label>
-        <p v-if="fieldErrors.website" class="field-error">{{ fieldErrors.website[0] }}</p>
+        <FieldError :messages="fieldErrors.website" />
 
         <label>
           About
           <textarea name="bio" v-model="form.bio" rows="4" maxlength="1000"></textarea>
         </label>
-        <p v-if="fieldErrors.bio" class="field-error">{{ fieldErrors.bio[0] }}</p>
+        <FieldError :messages="fieldErrors.bio" />
 
         <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
         <p v-if="successMessage" class="form-success">{{ successMessage }}</p>

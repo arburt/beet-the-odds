@@ -1,5 +1,29 @@
 // Shared listing types and display helpers, used by several pages.
 
+// The values the server accepts (keys), and the words we show people (values).
+// "as const" keeps the exact keys, so the types below can be made from them.
+// "satisfies" checks every value is a string, without losing those exact keys.
+export const CATEGORY_LABELS = {
+  produce: 'Produce',
+  dairy: 'Dairy',
+  meat: 'Meat & fish',
+  bakery: 'Bakery',
+  pantry: 'Pantry & dry goods',
+  prepared: 'Prepared food',
+  other: 'Other',
+} as const satisfies Record<string, string>;
+
+export const CONDITION_LABELS = {
+  fresh: 'Fresh',
+  imperfect: 'Imperfect (odd shape, bruised)',
+  near_date: 'Near its best-before date',
+} as const satisfies Record<string, string>;
+
+// keyof typeof gives the object's keys as a type: 'produce' | 'dairy' | ...
+// So a typo like 'diary' is now an error, and adding a category above updates these too.
+export type Category = keyof typeof CATEGORY_LABELS;
+export type Condition = keyof typeof CONDITION_LABELS;
+
 export interface Photo {
   id: number;
   filename: string;
@@ -21,8 +45,8 @@ export interface Listing {
   donorName: string | null;
   title: string;
   description: string | null;
-  category: string;
-  condition: string;
+  category: Category;
+  condition: Condition;
   pounds: number;
   pickupFrom: string;
   pickupUntil: string;
@@ -65,27 +89,13 @@ export function photoUrl(filename: string): string {
   return `/api/photos/${filename}`;
 }
 
-// The values the server accepts (keys), and the words we show people (values).
-export const CATEGORY_LABELS: Record<string, string> = {
-  produce: 'Produce',
-  dairy: 'Dairy',
-  meat: 'Meat & fish',
-  bakery: 'Bakery',
-  pantry: 'Pantry & dry goods',
-  prepared: 'Prepared food',
-  other: 'Other',
-};
-
-export const CONDITION_LABELS: Record<string, string> = {
-  fresh: 'Fresh',
-  imperfect: 'Imperfect (odd shape, bruised)',
-  near_date: 'Near its best-before date',
-};
+// How dates are shown, like "Dec 20, 2026". Shared by the two functions below.
+const DATE_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
 
 // For moments in time, like claimedAt ("2026-12-12T20:15:00.000Z").
 // Unlike plain dates, these are exact instants, so converting to local time is correct.
 export function formatTimestamp(text: string): string {
-  return new Date(text).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return new Date(text).toLocaleDateString('en-US', DATE_FORMAT);
 }
 
 // Turns "2026-12-20" into "Dec 20, 2026".
@@ -93,9 +103,5 @@ export function formatTimestamp(text: string): string {
 // Dec 19 in the US, so we build the date from its parts in local time instead.
 export function formatDate(text: string): string {
   const [year, month, day] = text.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  return new Date(year, month - 1, day).toLocaleDateString('en-US', DATE_FORMAT);
 }

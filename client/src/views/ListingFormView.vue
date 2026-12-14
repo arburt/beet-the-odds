@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { CATEGORY_LABELS, CONDITION_LABELS } from '../listings';
+import { CATEGORY_LABELS, CONDITION_LABELS, type Category, type Condition, type Listing } from '../listings';
+import { apiRequest, errorText, fieldErrorsFrom } from '../api';
+import { fillForm, type FieldErrors } from '../forms';
+import FieldError from '../components/FieldError.vue';
 
 // The form's fields. The names match what the server expects.
 interface ListingForm {
   title: string;
   description: string;
-  category: string;
-  condition: string;
+  // '' until one is chosen, which is what makes the "Choose one" placeholder show.
+  category: Category | '';
+  condition: Condition | '';
   // An empty number box gives '' instead of a number.
   pounds: number | '';
   pickupFrom: string;
@@ -20,7 +24,6 @@ interface ListingForm {
   state: string;
   zip: string;
 }
-type FieldErrors = Partial<Record<keyof ListingForm, string[]>>;
 
 const route = useRoute();
 const router = useRouter();
@@ -53,34 +56,21 @@ const today = new Date().toLocaleDateString('en-CA');
 const isLoading = ref(true);
 const isSaving = ref(false);
 const errorMessage = ref('');
-const fieldErrors = ref<FieldErrors>({});
-
-// Fill the form from an object, turning null into '' (same idea as the profile page).
-// Only keys the form has are copied, so extra data (like id or status) is ignored.
-function fillForm(data: Record<string, unknown>) {
-  const fields = form.value as Record<string, unknown>;
-  for (const key of Object.keys(fields)) {
-    if (key in data) {
-      fields[key] = data[key] ?? '';
-    }
-  }
-}
+const fieldErrors = ref<FieldErrors<keyof ListingForm>>({});
 
 async function loadForm() {
   try {
     if (isEditing) {
       // Editing: start with the listing's saved values.
-      const response = await fetch(`/api/listings/${listingId}`);
-      if (!response.ok) {
-        throw new Error('Could not load listing');
-      }
-      fillForm(await response.json());
+      fillForm(form.value, await apiRequest<Listing>(`/api/listings/${listingId}`));
     } else {
       // New listing: start with the pickup address from the donor's profile.
-      const response = await fetch('/api/profile');
-      if (response.ok) {
-        const profile = await response.json();
-        fillForm({ address: profile.address, city: profile.city, state: profile.state, zip: profile.zip });
+      // Pick<..., 'a' | 'b'> is a type with only those fields of another type.
+      try {
+        const profile = await apiRequest<Pick<Listing, 'address' | 'city' | 'state' | 'zip'>>('/api/profile');
+        fillForm(form.value, { address: profile.address, city: profile.city, state: profile.state, zip: profile.zip });
+      } catch {
+        // No saved address to start from. That's fine: the donor types it in.
       }
     }
   } catch {
@@ -97,22 +87,15 @@ async function saveListing() {
 
   try {
     // Same form, two different requests: POST creates, PUT replaces.
-    const response = await fetch(isEditing ? `/api/listings/${listingId}` : '/api/listings', {
+    const saved = await apiRequest<{ id: number }>(isEditing ? `/api/listings/${listingId}` : '/api/listings', {
       method: isEditing ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form.value),
+      body: form.value,
     });
-    const data = await response.json();
-
-    if (!response.ok) {
-      errorMessage.value = data.error;
-      fieldErrors.value = data.fields ?? {};
-      return;
-    }
     // Both routes send back the listing's ID. Show the saved listing.
-    router.push(`/listings/${data.id}`);
-  } catch {
-    errorMessage.value = 'Could not reach the server. Please try again.';
+    router.push(`/listings/${saved.id}`);
+  } catch (error) {
+    errorMessage.value = errorText(error);
+    fieldErrors.value = fieldErrorsFrom(error);
   } finally {
     isSaving.value = false;
   }
@@ -133,7 +116,7 @@ onMounted(loadForm);
         Title
         <input name="title" v-model="form.title" required minlength="3" maxlength="100" placeholder="Oddly shaped carrots" />
       </label>
-      <p v-if="fieldErrors.title" class="field-error">{{ fieldErrors.title[0] }}</p>
+      <FieldError :messages="fieldErrors.title" />
 
       <div class="form-row">
         <label>
@@ -157,9 +140,9 @@ onMounted(loadForm);
           <input name="pounds" v-model.number="form.pounds" type="number" min="1" step="1" required />
         </label>
       </div>
-      <p v-if="fieldErrors.category" class="field-error">{{ fieldErrors.category[0] }}</p>
-      <p v-if="fieldErrors.condition" class="field-error">{{ fieldErrors.condition[0] }}</p>
-      <p v-if="fieldErrors.pounds" class="field-error">{{ fieldErrors.pounds[0] }}</p>
+      <FieldError :messages="fieldErrors.category" />
+      <FieldError :messages="fieldErrors.condition" />
+      <FieldError :messages="fieldErrors.pounds" />
 
       <div class="form-row">
         <label>
@@ -175,9 +158,9 @@ onMounted(loadForm);
           <input name="bestBefore" v-model="form.bestBefore" type="date" />
         </label>
       </div>
-      <p v-if="fieldErrors.pickupFrom" class="field-error">{{ fieldErrors.pickupFrom[0] }}</p>
-      <p v-if="fieldErrors.pickupUntil" class="field-error">{{ fieldErrors.pickupUntil[0] }}</p>
-      <p v-if="fieldErrors.bestBefore" class="field-error">{{ fieldErrors.bestBefore[0] }}</p>
+      <FieldError :messages="fieldErrors.pickupFrom" />
+      <FieldError :messages="fieldErrors.pickupUntil" />
+      <FieldError :messages="fieldErrors.bestBefore" />
 
       <label class="choice">
         <input name="needsCold" v-model="form.needsCold" type="checkbox" />
@@ -188,7 +171,7 @@ onMounted(loadForm);
         Pickup street address
         <input name="address" v-model="form.address" autocomplete="street-address" required maxlength="200" />
       </label>
-      <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
+      <FieldError :messages="fieldErrors.address" />
 
       <div class="form-row">
         <label>
@@ -204,9 +187,9 @@ onMounted(loadForm);
           <input name="zip" v-model="form.zip" autocomplete="postal-code" inputmode="numeric" required maxlength="5" />
         </label>
       </div>
-      <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
-      <p v-if="fieldErrors.state" class="field-error">{{ fieldErrors.state[0] }}</p>
-      <p v-if="fieldErrors.zip" class="field-error">{{ fieldErrors.zip[0] }}</p>
+      <FieldError :messages="fieldErrors.city" />
+      <FieldError :messages="fieldErrors.state" />
+      <FieldError :messages="fieldErrors.zip" />
 
       <label>
         Details (optional)
@@ -217,7 +200,7 @@ onMounted(loadForm);
           placeholder="How it's packed, where to park, anything a recipient should know"
         ></textarea>
       </label>
-      <p v-if="fieldErrors.description" class="field-error">{{ fieldErrors.description[0] }}</p>
+      <FieldError :messages="fieldErrors.description" />
 
       <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
 
