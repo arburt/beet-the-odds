@@ -122,111 +122,121 @@ onMounted(loadForm);
 </script>
 
 <template>
-  <h1>{{ isEditing ? 'Edit listing' : 'Post food' }}</h1>
+  <!-- One centered column holds the heading and the form. -->
+  <div class="page-column">
+    <h1>{{ isEditing ? 'Edit listing' : 'Post food' }}</h1>
 
-  <p v-if="isLoading">Loading...</p>
+    <p v-if="isLoading">Loading...</p>
 
-  <form v-else class="card form listing-form" @submit.prevent="saveListing">
-    <label>
-      Title
-      <input name="title" v-model="form.title" required minlength="3" maxlength="100" placeholder="Oddly shaped carrots" />
-    </label>
-    <p v-if="fieldErrors.title" class="field-error">{{ fieldErrors.title[0] }}</p>
-
-    <div class="form-row">
+    <form v-else class="card form listing-form" @submit.prevent="saveListing">
       <label>
-        Category
-        <select name="category" v-model="form.category" required>
-          <option value="" disabled hidden>Choose one</option>
-          <!-- v-for over an object gives each value and its key. -->
-          <option v-for="(label, value) in CATEGORY_LABELS" :key="value" :value="value">{{ label }}</option>
-        </select>
+        Title
+        <input name="title" v-model="form.title" required minlength="3" maxlength="100" placeholder="Oddly shaped carrots" />
       </label>
+      <p v-if="fieldErrors.title" class="field-error">{{ fieldErrors.title[0] }}</p>
+
+      <div class="form-row">
+        <label>
+          Category
+          <select name="category" v-model="form.category" required>
+            <option value="" disabled hidden>Choose one</option>
+            <!-- v-for over an object gives each value and its key. -->
+            <option v-for="(label, value) in CATEGORY_LABELS" :key="value" :value="value">{{ label }}</option>
+          </select>
+        </label>
+        <label>
+          Condition
+          <select name="condition" v-model="form.condition" required>
+            <option value="" disabled hidden>Choose one</option>
+            <option v-for="(label, value) in CONDITION_LABELS" :key="value" :value="value">{{ label }}</option>
+          </select>
+        </label>
+        <label class="short">
+          Pounds
+          <!-- .number turns the typed text into a number before saving it in form.pounds -->
+          <input name="pounds" v-model.number="form.pounds" type="number" min="1" step="1" required />
+        </label>
+      </div>
+      <p v-if="fieldErrors.category" class="field-error">{{ fieldErrors.category[0] }}</p>
+      <p v-if="fieldErrors.condition" class="field-error">{{ fieldErrors.condition[0] }}</p>
+      <p v-if="fieldErrors.pounds" class="field-error">{{ fieldErrors.pounds[0] }}</p>
+
+      <div class="form-row">
+        <label>
+          Pickup from
+          <input name="pickupFrom" v-model="form.pickupFrom" type="date" :min="isEditing ? undefined : today" required />
+        </label>
+        <label>
+          Pickup until
+          <input name="pickupUntil" v-model="form.pickupUntil" type="date" :min="form.pickupFrom || today" required />
+        </label>
+        <label>
+          Best before (optional)
+          <input name="bestBefore" v-model="form.bestBefore" type="date" />
+        </label>
+      </div>
+      <p v-if="fieldErrors.pickupFrom" class="field-error">{{ fieldErrors.pickupFrom[0] }}</p>
+      <p v-if="fieldErrors.pickupUntil" class="field-error">{{ fieldErrors.pickupUntil[0] }}</p>
+      <p v-if="fieldErrors.bestBefore" class="field-error">{{ fieldErrors.bestBefore[0] }}</p>
+
+      <label class="choice">
+        <input name="needsCold" v-model="form.needsCold" type="checkbox" />
+        Needs cold transport (refrigerated or frozen)
+      </label>
+
       <label>
-        Condition
-        <select name="condition" v-model="form.condition" required>
-          <option value="" disabled hidden>Choose one</option>
-          <option v-for="(label, value) in CONDITION_LABELS" :key="value" :value="value">{{ label }}</option>
-        </select>
+        Pickup street address
+        <input name="address" v-model="form.address" autocomplete="street-address" required maxlength="200" />
       </label>
-      <label class="short">
-        Pounds
-        <!-- .number turns the typed text into a number before saving it in form.pounds -->
-        <input name="pounds" v-model.number="form.pounds" type="number" min="1" step="1" required />
-      </label>
-    </div>
-    <p v-if="fieldErrors.category" class="field-error">{{ fieldErrors.category[0] }}</p>
-    <p v-if="fieldErrors.condition" class="field-error">{{ fieldErrors.condition[0] }}</p>
-    <p v-if="fieldErrors.pounds" class="field-error">{{ fieldErrors.pounds[0] }}</p>
+      <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
 
-    <div class="form-row">
+      <div class="form-row">
+        <label>
+          City
+          <input name="city" v-model="form.city" autocomplete="address-level2" required maxlength="100" />
+        </label>
+        <label class="short">
+          State
+          <input name="state" v-model="form.state" autocomplete="address-level1" required maxlength="2" placeholder="MN" />
+        </label>
+        <label class="short">
+          ZIP
+          <input name="zip" v-model="form.zip" autocomplete="postal-code" inputmode="numeric" required maxlength="5" />
+        </label>
+      </div>
+      <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
+      <p v-if="fieldErrors.state" class="field-error">{{ fieldErrors.state[0] }}</p>
+      <p v-if="fieldErrors.zip" class="field-error">{{ fieldErrors.zip[0] }}</p>
+
       <label>
-        Pickup from
-        <input name="pickupFrom" v-model="form.pickupFrom" type="date" :min="isEditing ? undefined : today" required />
+        Details (optional)
+        <textarea name="description"
+          v-model="form.description"
+          rows="4"
+          maxlength="2000"
+          placeholder="How it's packed, where to park, anything a recipient should know"
+        ></textarea>
       </label>
-      <label>
-        Pickup until
-        <input name="pickupUntil" v-model="form.pickupUntil" type="date" :min="form.pickupFrom || today" required />
-      </label>
-      <label>
-        Best before (optional)
-        <input name="bestBefore" v-model="form.bestBefore" type="date" />
-      </label>
-    </div>
-    <p v-if="fieldErrors.pickupFrom" class="field-error">{{ fieldErrors.pickupFrom[0] }}</p>
-    <p v-if="fieldErrors.pickupUntil" class="field-error">{{ fieldErrors.pickupUntil[0] }}</p>
-    <p v-if="fieldErrors.bestBefore" class="field-error">{{ fieldErrors.bestBefore[0] }}</p>
+      <p v-if="fieldErrors.description" class="field-error">{{ fieldErrors.description[0] }}</p>
 
-    <label class="choice">
-      <input name="needsCold" v-model="form.needsCold" type="checkbox" />
-      Needs cold transport (refrigerated or frozen)
-    </label>
+      <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
 
-    <label>
-      Pickup street address
-      <input name="address" v-model="form.address" autocomplete="street-address" required maxlength="200" />
-    </label>
-    <p v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address[0] }}</p>
-
-    <div class="form-row">
-      <label>
-        City
-        <input name="city" v-model="form.city" autocomplete="address-level2" required maxlength="100" />
-      </label>
-      <label class="short">
-        State
-        <input name="state" v-model="form.state" autocomplete="address-level1" required maxlength="2" placeholder="MN" />
-      </label>
-      <label class="short">
-        ZIP
-        <input name="zip" v-model="form.zip" autocomplete="postal-code" inputmode="numeric" required maxlength="5" />
-      </label>
-    </div>
-    <p v-if="fieldErrors.city" class="field-error">{{ fieldErrors.city[0] }}</p>
-    <p v-if="fieldErrors.state" class="field-error">{{ fieldErrors.state[0] }}</p>
-    <p v-if="fieldErrors.zip" class="field-error">{{ fieldErrors.zip[0] }}</p>
-
-    <label>
-      Details (optional)
-      <textarea name="description"
-        v-model="form.description"
-        rows="4"
-        maxlength="2000"
-        placeholder="How it's packed, where to park, anything a recipient should know"
-      ></textarea>
-    </label>
-    <p v-if="fieldErrors.description" class="field-error">{{ fieldErrors.description[0] }}</p>
-
-    <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
-
-    <button class="button" type="submit" :disabled="isSaving">
-      {{ isSaving ? 'Saving...' : isEditing ? 'Save changes' : 'Post listing' }}
-    </button>
-  </form>
+      <button class="button" type="submit" :disabled="isSaving">
+        {{ isSaving ? 'Saving...' : isEditing ? 'Save changes' : 'Post listing' }}
+      </button>
+    </form>
+  </div>
 </template>
 
 <style scoped>
+/* Centered, and wider than the other forms: it has more fields side by side. */
+.page-column {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+/* The shared .form style caps forms at 420px. This one fills the column instead. */
 .listing-form {
-  max-width: 650px;
+  max-width: none;
 }
 </style>
