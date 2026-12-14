@@ -12,8 +12,11 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 // demo-photos/CREDITS.md), so they're served from here instead of the uploads volume.
 export const DEMO_PHOTO_DIR = path.resolve('demo-photos');
 
+// The client's photo picker checks the same limits and file types before uploading
+// (MAX_PHOTOS, MAX_PHOTO_MB and PHOTO_TYPES in client/src/listings.ts).
 export const MAX_PHOTOS_PER_LISTING = 5;
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_PHOTO_MB = 5;
+const MAX_PHOTO_BYTES = MAX_PHOTO_MB * 1024 * 1024;
 
 // The only file types we accept, and the file extension we save each one with.
 // "as const" keeps the exact keys, so TypeScript knows ONLY these three have an extension.

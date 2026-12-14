@@ -1,8 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 
-// The two kinds of account. "as const" keeps the exact strings instead of widening them to
-// string[], so the type below can be built from this list: written once, used everywhere.
+// The two kinds of account. (The client's AccountType in client/src/auth.ts matches.)
+// "as const" keeps the exact strings instead of widening them to string[],
+// so the type below can be built from this list: written once, used everywhere.
 export const ACCOUNT_TYPES = ['donor', 'recipient'] as const;
 // typeof ACCOUNT_TYPES[number] means "the type of any item in the list": 'donor' | 'recipient'.
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
@@ -158,6 +159,8 @@ export function checkListingId(req: Request, res: Response, next: NextFunction, 
 // A date from <input type="date">, which always looks like 2026-12-31.
 const dateText = z.iso.date('Enter a date');
 
+// The client shows a label for each of these (CATEGORY_LABELS and CONDITION_LABELS in
+// client/src/listings.ts), so a new one needs a label there too.
 export const CATEGORIES = ['produce', 'dairy', 'meat', 'bakery', 'pantry', 'prepared', 'other'] as const;
 export const CONDITIONS = ['fresh', 'imperfect', 'near_date'] as const;
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { MAX_PHOTOS, MAX_PHOTO_MB, PHOTO_TYPES, photoUrl, type NewPhoto, type Photo } from '../listings';
+import { MAX_PHOTOS, MAX_PHOTO_MB, PHOTO_TYPES, isPhotoType, photoUrl, type NewPhoto, type Photo } from '../listings';
 
 // The photos part of the listing form. Nothing is uploaded or deleted here: the form
 // does that when it's saved, so leaving the page without saving changes nothing.
@@ -27,7 +27,7 @@ function addFiles(event: Event) {
   const accepted: NewPhoto[] = [];
 
   for (const file of files) {
-    if (!PHOTO_TYPES.includes(file.type)) {
+    if (!isPhotoType(file.type)) {
       problems.push(`${file.name} isn't a JPEG, PNG or WebP image.`);
     } else if (file.size > MAX_PHOTO_MB * 1024 * 1024) {
       problems.push(`${file.name} is larger than ${MAX_PHOTO_MB} MB.`);

@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { apiRequest } from './api';
 
+// Matches ACCOUNT_TYPES in server/src/validation.ts.
 export type AccountType = 'donor' | 'recipient';
 
 export interface User {

@@ -15,7 +15,7 @@ const router = Router();
 router.param('id', checkListingId);
 
 // The contact details one person sees about the other once food is claimed.
-// Profile fields are optional, so any of these can be null.
+// Profile fields are optional, so any of these can be null. (Matches Contact in client/src/listings.ts.)
 interface Contact {
   name: string | null;
   contactName: string | null;

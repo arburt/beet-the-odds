@@ -1,6 +1,7 @@
 // Shared listing types and display helpers, used by several pages.
 
 // The values the server accepts (keys), and the words we show people (values).
+// The server's lists of these keys are CATEGORIES and CONDITIONS in server/src/validation.ts.
 // "as const" keeps the exact keys, so the types below can be made from them.
 // "satisfies" checks every value is a string, without losing those exact keys.
 export const CATEGORY_LABELS = {
@@ -30,6 +31,7 @@ export interface Photo {
 }
 
 // The other person in a claim. Profile fields are optional, so any can be null.
+// (Matches Contact in server/src/routes/listings.ts.)
 export interface Contact {
   name: string | null;
   contactName: string | null;
@@ -39,6 +41,8 @@ export interface Contact {
 
 export type ListingStatus = 'available' | 'claimed' | 'picked_up';
 
+// One listing, as the server sends it. Matches ListingRow in server/src/listingSql.ts,
+// except that dates arrive as text, because JSON has no Date type.
 export interface Listing {
   id: number;
   userId: number;
@@ -95,7 +99,15 @@ export interface NewPhoto {
 // warn people before they save. The server still checks; these only save a wasted trip.
 export const MAX_PHOTOS = 5;
 export const MAX_PHOTO_MB = 5;
-export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+type PhotoType = (typeof PHOTO_TYPES)[number];
+
+// A type guard: true for the file types above, and then TypeScript treats the value as one.
+// "as readonly string[]" lets .includes take any string. (On the exact list of three,
+// TypeScript only allows passing one of those three, which is what we're checking for.)
+export function isPhotoType(value: string): value is PhotoType {
+  return (PHOTO_TYPES as readonly string[]).includes(value);
+}
 
 // The address the server serves a photo file from.
 export function photoUrl(filename: string): string {

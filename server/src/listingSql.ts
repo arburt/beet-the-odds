@@ -2,7 +2,8 @@
 // (routes/listings.ts, routes/claims.ts and routes/listingPhotos.ts).
 import type { ListingInput } from './validation.ts';
 
-// One listing, as LISTING_COLUMNS below returns it. (The client has a matching Listing type.)
+// One listing, as LISTING_COLUMNS below returns it. The client's Listing type in
+// client/src/listings.ts has the same fields, so a change here needs one there too.
 export interface ListingRow {
   id: number;
   userId: number;
