@@ -1,42 +1,29 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import request from 'supertest';
 import { app } from '../app.ts';
-import { db } from '../db.ts';
+import { createTestUser, finishTests, testListing, type TestUser } from '../test-helpers.ts';
 
 // Three test accounts: the donor who posts, the recipient who claims, and a second recipient.
-const stamp = Date.now();
-const password = 'correct-horse';
-const donor = request.agent(app);
-const recipient = request.agent(app);
-const otherRecipient = request.agent(app);
-const usernames = [`test_cdonor_${stamp}`, `test_crecip_${stamp}`, `test_cother_${stamp}`];
-
-const validListing = {
-  title: 'Claim test carrots',
-  description: '',
-  category: 'produce',
-  condition: 'imperfect',
-  pounds: 40,
-  pickupFrom: '2026-12-20',
-  pickupUntil: '2026-12-22',
-  bestBefore: '',
-  needsCold: false,
-  address: '1 Test Ln',
-  city: 'Northfield',
-  state: 'MN',
-  zip: '55057',
-};
+let donor: TestUser['agent'];
+let recipient: TestUser['agent'];
+let otherRecipient: TestUser['agent'];
 
 // Posts a fresh listing as the donor and returns its ID.
-async function postListing() {
-  const response = await donor.post('/api/listings').send(validListing);
-  return response.body.id as number;
+async function postListing(): Promise<number> {
+  const response = await donor.post('/api/listings').send(testListing({ title: 'Claim test carrots' }));
+  return response.body.id;
+}
+
+// The IDs in the main (browse) list, which only shows food that can still be claimed.
+async function browseIds(): Promise<number[]> {
+  const response = await request(app).get('/api/listings');
+  return response.body.map((listing: { id: number }) => listing.id);
 }
 
 beforeAll(async () => {
-  await donor.post('/api/auth/register').send({ username: usernames[0], password, accountType: 'donor' });
-  await recipient.post('/api/auth/register').send({ username: usernames[1], password, accountType: 'recipient' });
-  await otherRecipient.post('/api/auth/register').send({ username: usernames[2], password, accountType: 'recipient' });
+  donor = (await createTestUser('cdonor', 'donor')).agent;
+  recipient = (await createTestUser('crecip', 'recipient')).agent;
+  otherRecipient = (await createTestUser('cother', 'recipient')).agent;
   // Give the donor contact details, so we can check who gets to see them.
   await donor.put('/api/profile').send({
     entityName: 'Test Farm', contactName: 'Pat', email: 'pat@farm.example', phone: '555-0100',
@@ -44,10 +31,7 @@ beforeAll(async () => {
   });
 });
 
-afterAll(async () => {
-  await db.query('DELETE FROM users WHERE username = ANY($1)', [usernames]);
-  await db.end();
-});
+afterAll(finishTests);
 
 describe('claiming', () => {
   let listingId: number;
@@ -58,6 +42,12 @@ describe('claiming', () => {
   test('needs a login', async () => {
     const response = await request(app).post(`/api/listings/${listingId}/claim`);
     expect(response.status).toBe(401);
+  });
+
+  // Checked before claiming, so the "hides claimed listings" test below can't pass
+  // for some other reason (like the listing never being in the list at all).
+  test('an unclaimed listing is in the main list', async () => {
+    expect(await browseIds()).toContain(listingId);
   });
 
   test('is only for recipients', async () => {
@@ -84,9 +74,7 @@ describe('claiming', () => {
   });
 
   test('hides claimed listings from the main list', async () => {
-    const response = await request(app).get('/api/listings');
-    const ids = response.body.map((listing: { id: number }) => listing.id);
-    expect(ids).not.toContain(listingId);
+    expect(await browseIds()).not.toContain(listingId);
   });
 
   test("shows up in the recipient's claims", async () => {

@@ -1,37 +1,23 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import request from 'supertest';
 import { app } from '../app.ts';
-import { db } from '../db.ts';
 // This is the fake from test-setup.ts, not the real lookup.
 import { geocodeAddress } from '../geocode.ts';
+import { createTestUser, finishTests, testListing, type TestUser } from '../test-helpers.ts';
 
 // One donor posts four listings that differ in exactly the ways we filter by.
 // Other listings (like the demo ones) are in the database too, so the tests only
 // check whether OUR listings are in the results, never the total count.
 const stamp = Date.now();
-const username = `test_search_${stamp}`;
-const donor = request.agent(app);
-
-const baseListing = {
-  description: '',
-  category: 'produce',
-  condition: 'fresh',
-  pounds: 10,
-  pickupFrom: '2099-01-01',
-  pickupUntil: '2099-01-31',
-  bestBefore: '',
-  needsCold: false,
-  address: '1 Test Ln',
-  state: 'MN',
-};
+let donor: TestUser['agent'];
 
 // Filled in by beforeAll with each listing's ID.
 const ids = { northfield: 0, rochester: 0, expired: 0, unknownZip: 0 };
 
 beforeAll(async () => {
-  await donor.post('/api/auth/register').send({ username, password: 'correct-horse', accountType: 'donor' });
+  donor = (await createTestUser('search', 'donor')).agent;
 
-  const post = async (listing: object) => (await donor.post('/api/listings').send({ ...baseListing, ...listing })).body.id;
+  const post = async (changes: Record<string, unknown>) => (await donor.post('/api/listings').send(testListing(changes))).body.id;
 
   // Produce in Northfield: fresh, no cold, has a made-up word in its description.
   ids.northfield = await post({
@@ -61,10 +47,7 @@ beforeAll(async () => {
   ids.unknownZip = await post({ title: `Search mystery ${stamp}`, city: 'Nowhere', zip: '00000' });
 });
 
-afterAll(async () => {
-  await db.query('DELETE FROM users WHERE username = $1', [username]);
-  await db.end();
-});
+afterAll(finishTests);
 
 // Runs a search and returns just the IDs that came back.
 async function searchIds(query: string): Promise<number[]> {
@@ -144,7 +127,7 @@ describe('distance', () => {
     vi.mocked(geocodeAddress).mockResolvedValueOnce({ latitude: 44.45, longitude: -93.16 });
     const created = await donor
       .post('/api/listings')
-      .send({ ...baseListing, title: `Search exact ${stamp}`, city: 'Northfield', zip: '55057' });
+      .send(testListing({ title: `Search exact ${stamp}`, city: 'Northfield', zip: '55057' }));
 
     const listing = await request(app).get(`/api/listings/${created.body.id}`);
     expect(listing.body.latitude).toBe(44.45);

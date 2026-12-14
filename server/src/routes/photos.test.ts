@@ -3,12 +3,10 @@ import request from 'supertest';
 import { app } from '../app.ts';
 import { db } from '../db.ts';
 import { deletePhotoFile } from '../photos.ts';
+import { createTestUser, finishTests, testListing, testUserIds, type TestUser } from '../test-helpers.ts';
 
-const stamp = Date.now();
-const password = 'correct-horse';
-const owner = request.agent(app);
-const otherDonor = request.agent(app);
-const usernames = [`test_photo_owner_${stamp}`, `test_photo_other_${stamp}`];
+let owner: TestUser['agent'];
+let otherDonor: TestUser['agent'];
 
 // The smallest possible PNG image: 1 by 1 pixel.
 const tinyPng = Buffer.from(
@@ -16,45 +14,28 @@ const tinyPng = Buffer.from(
   'base64'
 );
 
-const listing = {
-  title: 'Photo test apples',
-  description: '',
-  category: 'produce',
-  condition: 'fresh',
-  pounds: 10,
-  pickupFrom: '2026-12-20',
-  pickupUntil: '2026-12-21',
-  bestBefore: '',
-  needsCold: false,
-  address: '1 Main St',
-  city: 'Northfield',
-  state: 'MN',
-  zip: '55057',
-};
-
 let listingId: number;
 let photo: { id: number; filename: string };
 
 beforeAll(async () => {
-  await owner.post('/api/auth/register').send({ username: usernames[0], password, accountType: 'donor' });
-  await otherDonor.post('/api/auth/register').send({ username: usernames[1], password, accountType: 'donor' });
-  const created = await owner.post('/api/listings').send(listing);
+  owner = (await createTestUser('photoowner', 'donor')).agent;
+  otherDonor = (await createTestUser('photoother', 'donor')).agent;
+  const created = await owner.post('/api/listings').send(testListing({ title: 'Photo test apples' }));
   listingId = created.body.id;
 });
 
 afterAll(async () => {
-  // Remove any photo files left behind (for example if a test failed), then the users.
+  // Remove any photo files left behind (for example if a test failed). Deleting the users
+  // removes the photo ROWS, but not the files on disk, so this has to come first.
   const leftovers = await db.query<{ filename: string }>(
-    `SELECT p.filename FROM listing_photos p
-     JOIN listings l ON l.id = p.listing_id JOIN users u ON u.id = l.user_id
-     WHERE u.username = ANY($1)`,
-    [usernames]
+    `SELECT p.filename FROM listing_photos p JOIN listings l ON l.id = p.listing_id
+     WHERE l.user_id = ANY($1)`,
+    [testUserIds()]
   );
   for (const leftover of leftovers.rows) {
     await deletePhotoFile(leftover.filename);
   }
-  await db.query('DELETE FROM users WHERE username = ANY($1)', [usernames]);
-  await db.end();
+  await finishTests();
 });
 
 describe('uploading photos', () => {

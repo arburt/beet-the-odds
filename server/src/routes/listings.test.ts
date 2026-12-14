@@ -1,46 +1,27 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import request from 'supertest';
 import { app } from '../app.ts';
-import { db } from '../db.ts';
+import { createTestUser, finishTests, testListing, type TestUser } from '../test-helpers.ts';
 
 // Three test accounts: the donor who owns the listing, a different donor, and a recipient.
-const stamp = Date.now();
-const password = 'correct-horse';
-const owner = request.agent(app);
-const otherDonor = request.agent(app);
-const recipient = request.agent(app);
-const usernames = [`test_owner_${stamp}`, `test_other_${stamp}`, `test_recip_${stamp}`];
+// The agents are what the tests use; "let" because beforeAll fills them in.
+let owner: TestUser['agent'];
+let otherDonor: TestUser['agent'];
+let recipient: TestUser['agent'];
 
-const validListing = {
-  title: 'Bruised apples',
-  description: '',
-  category: 'produce',
-  condition: 'imperfect',
-  pounds: 250,
-  pickupFrom: '2026-12-20',
-  pickupUntil: '2026-12-22',
-  bestBefore: '',
-  needsCold: false,
-  address: '123 Orchard Rd',
-  city: 'Northfield',
-  state: 'mn',
-  zip: '55057',
-};
+// A lowercase state, to check the server saves it as MN.
+const validListing = testListing({ title: 'Bruised apples', condition: 'imperfect', pounds: 250, state: 'mn' });
 
 // The ID of the listing created in the tests below.
 let listingId: number;
 
 beforeAll(async () => {
-  await owner.post('/api/auth/register').send({ username: usernames[0], password, accountType: 'donor' });
-  await otherDonor.post('/api/auth/register').send({ username: usernames[1], password, accountType: 'donor' });
-  await recipient.post('/api/auth/register').send({ username: usernames[2], password, accountType: 'recipient' });
+  owner = (await createTestUser('owner', 'donor')).agent;
+  otherDonor = (await createTestUser('other', 'donor')).agent;
+  recipient = (await createTestUser('recip', 'recipient')).agent;
 });
 
-afterAll(async () => {
-  // Deleting the users also deletes their listings (ON DELETE CASCADE).
-  await db.query('DELETE FROM users WHERE username = ANY($1)', [usernames]);
-  await db.end();
-});
+afterAll(finishTests);
 
 describe('creating listings', () => {
   test('needs a login', async () => {
@@ -56,7 +37,7 @@ describe('creating listings', () => {
   test('rejects a pickup window that ends before it starts', async () => {
     const response = await owner
       .post('/api/listings')
-      .send({ ...validListing, pickupFrom: '2026-12-22', pickupUntil: '2026-12-20' });
+      .send({ ...validListing, pickupFrom: '2099-01-12', pickupUntil: '2099-01-10' });
     expect(response.status).toBe(400);
     expect(response.body.fields).toHaveProperty('pickupUntil');
   });
@@ -69,7 +50,7 @@ describe('creating listings', () => {
     const saved = await request(app).get(`/api/listings/${listingId}`);
     expect(saved.status).toBe(200);
     expect(saved.body.title).toBe('Bruised apples');
-    expect(saved.body.pickupFrom).toBe('2026-12-20'); // plain text, not a shifted Date
+    expect(saved.body.pickupFrom).toBe('2099-01-10'); // plain text, not a shifted Date
     expect(saved.body.bestBefore).toBeNull();
     expect(saved.body.state).toBe('MN');
     expect(saved.body.status).toBe('available');

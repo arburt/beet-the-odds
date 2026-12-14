@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import request from 'supertest';
 import { app } from '../app.ts';
-import { db } from '../db.ts';
+import { TEST_PASSWORD as password, createTestUser, finishTests, type TestUser } from '../test-helpers.ts';
 
-const username = `test_profile_${Date.now()}`;
+let username: string;
+let agent: TestUser['agent'];
+// What the tests below rename the account to. (finishTests deletes by ID, so the
+// renamed account is still cleaned up.)
 const newUsername = `test_renamed_${Date.now()}`;
-const password = 'correct-horse';
-const agent = request.agent(app);
 
 const validProfile = {
   entityName: 'Green Acres Farm',
@@ -22,13 +23,10 @@ const validProfile = {
 };
 
 beforeAll(async () => {
-  await agent.post('/api/auth/register').send({ username, password, accountType: 'donor' });
+  ({ username, agent } = await createTestUser('profile', 'donor'));
 });
 
-afterAll(async () => {
-  await db.query('DELETE FROM users WHERE username = ANY($1)', [[username, newUsername]]);
-  await db.end();
-});
+afterAll(finishTests);
 
 describe('profile', () => {
   test('needs a login', async () => {
