@@ -42,13 +42,23 @@ const newPassword = z
   .min(8, 'Password must be at least 8 characters')
   .max(64, 'Password must be at most 64 characters');
 
-// An optional text field. An empty box is saved as null (no value).
-function optionalText(maxLength: number) {
+// Text with spaces trimmed from both ends, at most maxLength characters long.
+// Rules can be added after it, like trimmedText(100).min(3, '...').
+// (Trimming comes first, so spaces at the ends don't count toward the limit.)
+function trimmedText(maxLength: number) {
+  return z.string().trim().max(maxLength, `Must be at most ${maxLength} characters`);
+}
+
+// Makes any text rule optional: trims the box, turns an empty box into null,
+// and only runs the given rule when something was actually typed.
+// .pipe() passes the result of the first schema on to the second one.
+// z.ZodType<unknown, string> means "any rule whose input is a string".
+function optional<T extends z.ZodType<unknown, string>>(rule: T) {
   return z
     .string()
     .trim()
-    .max(maxLength, `Must be at most ${maxLength} characters`)
-    .transform((value) => (value === '' ? null : value));
+    .transform((value) => (value === '' ? null : value))
+    .pipe(rule.nullable());
 }
 
 // Used when creating an account and when changing a username.
@@ -83,39 +93,30 @@ const STATE_CODES = [
   'WA', 'WV', 'WI', 'WY',
 ] as const;
 
+// A 5-digit ZIP code. Used in addresses and in the distance search.
+const zipCode = z.string().trim().regex(/^[0-9]{5}$/, 'Enter a 5-digit ZIP code');
+
 // Address rules, shared by profiles and listings.
 // The ... below copies these four fields into each schema.
 const addressFields = {
-  address: z.string().trim().min(1, 'Enter a street address').max(200),
-  city: z.string().trim().min(1, 'Enter a city').max(100),
+  address: trimmedText(200).min(1, 'Enter a street address'),
+  city: trimmedText(100).min(1, 'Enter a city'),
   // Uppercased first, so "mn" is accepted as MN. .pipe hands the result to the next rule.
   state: z.string().trim().toUpperCase().pipe(z.enum(STATE_CODES, 'Choose a state')),
-  zip: z.string().trim().regex(/^[0-9]{5}$/, 'Enter a 5-digit ZIP code'),
+  zip: zipCode,
 };
-
-// Makes any text rule optional: trims the box, turns an empty box into null,
-// and only runs the given rule when something was actually typed.
-// .pipe() passes the result of the first schema on to the second one.
-// z.ZodType<unknown, string> means "any rule whose input is a string".
-function optional<T extends z.ZodType<unknown, string>>(rule: T) {
-  return z
-    .string()
-    .trim()
-    .transform((value) => (value === '' ? null : value))
-    .pipe(rule.nullable());
-}
 
 // Rules for the profile form. Every field is optional.
 export const profileSchema = z.object({
-  entityName: optional(z.string().max(100, 'Must be at most 100 characters')),
-  contactName: optional(z.string().max(100, 'Must be at most 100 characters')),
+  entityName: optional(trimmedText(100)),
+  contactName: optional(trimmedText(100)),
   email: optional(z.email('Enter a valid email address').toLowerCase()),
   phone: optional(z.string().regex(/^[0-9 ()+.-]{7,20}$/, 'Enter a valid phone number')),
   address: optional(addressFields.address),
   city: optional(addressFields.city),
   state: optional(addressFields.state),
   zip: optional(addressFields.zip),
-  bio: optionalText(1000),
+  bio: optional(trimmedText(1000)),
   website: optional(z.url({ protocol: /^https?$/, error: 'Enter a full link starting with http:// or https://' })),
 });
 
@@ -141,15 +142,15 @@ export const CONDITIONS = ['fresh', 'imperfect', 'near_date'] as const;
 // Rules for creating or editing a listing.
 export const listingSchema = z
   .object({
-    title: z.string().trim().min(3, 'Title must be at least 3 characters').max(100),
-    description: optionalText(2000),
+    title: trimmedText(100).min(3, 'Title must be at least 3 characters'),
+    description: optional(trimmedText(2000)),
     category: z.enum(CATEGORIES, 'Choose a category'),
     condition: z.enum(CONDITIONS, 'Choose a condition'),
     pounds: z.number('Enter a weight').int('Use whole pounds').positive('Must be more than 0').max(100000),
     pickupFrom: dateText,
     pickupUntil: dateText,
     // Optional: an empty box means "no best-before date".
-    bestBefore: z.union([z.literal(''), dateText]).transform((value) => (value === '' ? null : value)),
+    bestBefore: optional(dateText),
     needsCold: z.boolean(),
     ...addressFields,
   })
@@ -166,12 +167,12 @@ export const listingSchema = z
 // Every filter is optional: leaving one out means "don't filter by this".
 export const listingFiltersSchema = z
   .object({
-    q: z.string().trim().max(100).optional(),
+    q: trimmedText(100).optional(),
     category: z.enum(CATEGORIES, 'Choose a category').optional(),
     condition: z.enum(CONDITIONS, 'Choose a condition').optional(),
     // z.stringbool() turns "true" / "false" (and "1" / "0") into a real boolean.
     noCold: z.stringbool().optional(),
-    near: z.string().trim().regex(/^[0-9]{5}$/, 'Enter a 5-digit ZIP code').optional(),
+    near: zipCode.optional(),
     maxMiles: z.coerce.number('Enter a number of miles').positive('Must be more than 0').max(500).optional(),
   })
   .refine((filters) => filters.maxMiles === undefined || filters.near !== undefined, {
