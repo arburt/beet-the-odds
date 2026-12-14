@@ -96,15 +96,6 @@ async function handleLogout() {
   gap: 1rem;
 }
 
-.link-button {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-primary);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .page {
   min-height: 70vh;
   padding-top: 1.5rem;

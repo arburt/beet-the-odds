@@ -179,9 +179,4 @@ legend {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
-
-.hint {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
 </style>

@@ -42,9 +42,4 @@ withDefaults(defineProps<{ listings: Listing[]; showPlace?: boolean }>(), {
   flex: 1 1 200px;
   font-weight: bold;
 }
-
-.status {
-  color: var(--color-accent);
-  font-weight: bold;
-}
 </style>

@@ -301,14 +301,9 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+/* The shared link button, a little smaller to match the filter bar. */
 .link-button {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-primary);
   font-size: 0.9rem;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .results-heading {
@@ -387,11 +382,6 @@ onBeforeUnmount(() => {
 
 .listing-grid p {
   margin: 0.25rem 0;
-}
-
-.category {
-  color: var(--color-accent);
-  font-weight: bold;
 }
 
 .pickup,

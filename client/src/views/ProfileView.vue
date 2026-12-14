@@ -316,6 +316,5 @@ onMounted(loadProfile);
 
 .hint {
   margin: 0;
-  color: var(--color-muted);
 }
 </style>

@@ -252,8 +252,6 @@ onMounted(loadListing);
 
 .category {
   margin: 0;
-  color: var(--color-accent);
-  font-weight: bold;
 }
 
 .donor {
@@ -311,11 +309,6 @@ onMounted(loadListing);
   object-fit: cover;
 }
 
-.hint {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
-
 /* class="small-map" lands on the map component's outer <div>. ".listing" in front makes this
    rule more specific than the map's own height, so this one wins. */
 .listing .small-map {
@@ -342,7 +335,5 @@ onMounted(loadListing);
 
 .status {
   margin-top: 0;
-  color: var(--color-accent);
-  font-weight: bold;
 }
 </style>

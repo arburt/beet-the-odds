@@ -241,3 +241,26 @@ select {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Small helper text under a field or section, like "JPEG, PNG or WebP, up to 5 MB". */
+.hint {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+/* A button that looks like a link, for small actions like "Log out" and "Clear". */
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Short labels that stand out: a listing's category, and its status ("Claimed"). */
+.category,
+.status {
+  color: var(--color-accent);
+  font-weight: bold;
+}
